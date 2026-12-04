@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  INVESTMENTS, buildChartEntries, cachedTrades, holdingPriceUpdates, marketQuoteCounts,
+  portfolioValues, readFlips, readPortfolio, recentTrades, reportedTrades, tradingCapital
+} from '../portfolio.js';
+
+const now = 1_800_000_000;
+const stale = now - 8 * 86400;
+const holding = (id, name, unit, quantity, category = 7, automatic = false) =>
+  ({ id, name, unit, quantity, category, automatic });
+const trade = (unit, time, side = 'Instant buy') => ({ unit, time, side });
+
+test('Owned items includes legacy collectibles, other rares, and ordinary holdings', () => {
+  const holdings = [
+    holding(1044, 'Green partyhat', 30_000, 1, 0),
+    holding(1042, 'Blue partyhat', 25_000, 2),
+    holding(19311, 'Third age druidic cloak', 5000, 1, 6),
+    holding(1513, 'Magic logs', 100, 10),
+    holding(995, 'Coins', 1, 12_000),
+    holding(12183, 'Spirit shards', 25, 200, 3),
+    holding(565, 'Blood rune', 500, 20, INVESTMENTS)
+  ];
+  assert.deepEqual(portfolioValues(holdings, 6000), {
+    owned: 86_000, cash: 17_000, investments: 10_000, trading: 6000, total: 119_000
+  });
+});
+
+test('an item assigned to Invested contributes to Investments instead of Owned items', () => {
+  const owned = holding(1042, 'Blue partyhat', 3000, 2);
+  const invested = { ...owned, quantity: 1, category: INVESTMENTS };
+  assert.deepEqual(portfolioValues([owned, invested], 0), {
+    owned: 6000, cash: 0, investments: 3000, trading: 0, total: 9000
+  });
+});
+
+test('the chart limits individual holdings and preserves the full group totals', () => {
+  const holdings = [
+    holding(1044, 'Green partyhat', 1400, 2),
+    holding(1513, 'Magic logs', 10, 400),
+    holding(15259, 'Dragon pickaxe', 1000, 1),
+    holding(995, 'Coins', 1, 12_000, 3),
+    holding(565, 'Blood rune', 500, 20, INVESTMENTS),
+    holding(536, 'Dragon bones', 0, 2)
+  ];
+  const values = portfolioValues(holdings, 5000);
+  const entries = buildChartEntries(holdings, values, 1);
+  assert.deepEqual(entries.map(({label,value}) => [label,value]), [
+    ['Cash and spirit shards', 12_000], ['Investments', 10_000],
+    ['GE trading capital', 5000], ['Magic logs', 4000], ['Other holdings', 3800]
+  ]);
+  assert.deepEqual(entries.find(entry => entry.label === 'Investments').details.map(item => item.label), ['Blood rune']);
+  assert.equal(entries.reduce((sum, entry) => sum + entry.value, 0), values.total);
+  assert.equal(buildChartEntries(holdings, values, 0).find(entry => entry.label === 'Other holdings').value, 7800);
+  assert.deepEqual(buildChartEntries([], portfolioValues([], 0), 5), []);
+});
+
+test('Wiki trades use the newest timestamp and discard invalid quotes', () => {
+  assert.deepEqual(reportedTrades({ high: 1800, highTime: now - 20, low: 1500, lowTime: now - 5 }, now), [
+    trade(1500, now - 5, 'Instant sell'), trade(1800, now - 20)
+  ]);
+  assert.deepEqual(reportedTrades({ high: 1750, highTime: now - 1, low: 1500, lowTime: now - 2 }, now), [
+    trade(1750, now - 1), trade(1500, now - 2, 'Instant sell')
+  ]);
+  assert.deepEqual(reportedTrades({ high: 0, highTime: now, low: 1300, lowTime: now + 301 }, now), []);
+  assert.deepEqual(reportedTrades({ high: 1200.5, highTime: now, low: 1300, lowTime: null }, now), []);
+});
+
+test('automatic holding prices retain saved values on stale or missing quotes', () => {
+  const holdings = [
+    holding(1, 'Fresh', 50, 2, 7, true),
+    holding(2, 'Stale', 50, 2, 7, true),
+    holding(3, 'First quote', 0, 2, 7, true),
+    holding(4, 'Manual', 50, 2),
+    holding(5, 'Missing', 50, 2, 7, true),
+    holding(6, 'Overflow', 1, Number.MAX_SAFE_INTEGER, 7, true),
+    holding(995, 'Coins', 1, 3, 3, true)
+  ];
+  const updates = holdingPriceUpdates(holdings, {
+    1:[trade(100, now)], 2:[trade(125, stale)], 3:[trade(140, stale, 'Instant sell')],
+    4:[trade(150, now)], 6:[trade(2, now)], 995:[trade(2, now)]
+  }, now);
+  assert.deepEqual(holdings.map((_, index) => updates[index] ?? null), [
+    { unit:100, time:now, method:'Latest instant buy' }, null,
+    { unit:140, time:stale, method:'Latest instant sell' }, null, null, null, null
+  ]);
+});
+
+test('GE trading capital multiplies the newest quote by each active flip quantity', () => {
+  const latestMarket = {
+    itemTrades: {
+      4151:reportedTrades({ high:4000, highTime:now-10, low:3000, lowTime:now-1 }, now),
+      561:[trade(700, now)]
+    }
+  };
+  const flips = [{id:4151,quantity:3,buy:8000,target:9000}, {id:561,quantity:10}, {id:536,quantity:4}];
+  assert.equal(tradingCapital(flips, latestMarket), 16_000);
+  assert.equal(tradingCapital(flips, null), 0);
+  assert.deepEqual(cachedTrades(561,{latestTrades:{561:trade(700, now)}}),[trade(700, now)]);
+  const legacy = {trades:[{id:4151,...trade(4000, now-10)},{id:4151,...trade(3000, now-1, 'Instant sell')}]};
+  assert.equal(tradingCapital(flips, legacy), 9000);
+});
+
+test('refresh counts distinct tracked IDs and only fresh tradeable quotes', () => {
+  const holdings = [{id:995}, {id:1044}, {id:565}, {id:536}];
+  const flips = [{id:1044}, {id:4151}];
+  const market = {at:now*1000, itemTrades:{
+    995:[trade(1, now)], 1044:[trade(2000, now)], 565:[trade(4000, stale)], 4151:[trade(1600, now)]
+  }};
+  assert.deepEqual(marketQuoteCounts(holdings, flips, market), {quoted:2, tracked:5});
+  assert.deepEqual(marketQuoteCounts(holdings, flips, null), {quoted:0, tracked:5});
+});
+
+test('Recent trades preserves tracking, the 1,000 GP floor, and newest-first order', () => {
+  const market = {itemTrades:{
+    4151:[trade(999, now),trade(1800, now-2, 'Instant sell')],
+    561:[trade(1000, now-1)],
+    565:[trade(5000, now)]
+  }};
+  assert.deepEqual(recentTrades([4151,561], market), [
+    {id:561,...trade(1000, now-1)}, {id:4151,...trade(1800, now-2, 'Instant sell')}
+  ]);
+});
+
+test('older backups keep eligible holdings and archive the retired manual balances', () => {
+  const legacy = readPortfolio([
+    {name:'Green partyhat',unit:4000,quantity:2,category:0},
+    {name:'Banked cash',unit:1,quantity:500,category:3},
+    {name:'Coin pouch',unit:1,quantity:300,category:3},
+    {name:'Investments',unit:9000,quantity:1,category:4}
+  ], [{name:'GE trading capital',unit:9999,quantity:1,category:5}]);
+  assert.deepEqual(legacy.holdings, [
+    holding(1044, 'Green partyhat', 4000, 2, 0),
+    holding(995, 'Coins', 1, 800, 3)
+  ]);
+  assert.equal(legacy.legacyInvestmentGP, 9000);
+  assert.deepEqual(legacy.balances, [{name:'GE trading capital',category:5,unit:9999,quantity:1}]);
+  assert.equal(portfolioValues(legacy.holdings, 0).total, 8800);
+});
+
+test('backups allow separate Owned and Invested positions and reject invalid items or totals', () => {
+  const entry = holding(1042, 'Blue partyhat', 4000, 1);
+  assert.equal(readPortfolio([entry, {...entry,category:INVESTMENTS}]).holdings.length, 2);
+  assert.throws(() => readPortfolio([entry,entry]), /Duplicate tracked item/);
+  assert.throws(() => readPortfolio([{name:'Unknown item',unit:1,quantity:1}]), /RuneScape item ID/);
+  assert.throws(() => readPortfolio([
+    {...entry,unit:Number.MAX_SAFE_INTEGER}, holding(536, 'Dragon bones', 1, 1)
+  ]), /Total too large/);
+  const flip = {id:4151,name:'Abyssal whip',quantity:2,buy:7000,target:8000};
+  assert.deepEqual(readFlips([flip]), [flip]);
+  assert.throws(() => readFlips([flip,flip]), /duplicate active flip/);
+  assert.throws(() => readFlips([{...flip,id:995}]), /Invalid/);
+  assert.throws(() => readFlips([{...flip,quantity:-1}]), /nonnegative/);
+});

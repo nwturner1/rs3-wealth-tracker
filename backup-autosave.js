@@ -2,6 +2,10 @@ const fileAccess={mode:'readwrite'};
 const filename='rs3-portfolio-backup.json';
 const fileTypes=[{description:'JSON backup',accept:{'application/json':['.json']}}];
 
+export function usesSharedBackup(location){
+  return location.origin==='https://nwturner1.github.io'&&location.pathname.startsWith('/rs3-wealth-tracker/');
+}
+
 function backupStore(name){
   const database=new Promise((resolve,reject)=>{
     const request=indexedDB.open(name,1);
