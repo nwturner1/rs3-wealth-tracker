@@ -12,13 +12,22 @@ let holdings=load('rs3-holdings',[]),balances=load('rs3-balances',[]),history=lo
 let catalog=load('rs3-item-catalog',null),catalogRequest=null,removed=null;
 let flips=load('rs3-flips',[]),removedFlip=null;
 let legacyInvestmentGP=load('rs3-legacy-investment-gp',0);
+let usingExample=localStorage.getItem('rs3-holdings')===null;
 const gp=v=>Math.abs(v)>=1e9?(v/1e9).toFixed(2)+'B':Math.abs(v)>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v).toLocaleString('en-US');
 const total=()=>[...holdings,...balances].reduce((s,h)=>s+h.unit*h.quantity,0),values=()=>cats.map((_,i)=>[...holdings,...balances].filter(h=>h.category===i).reduce((s,h)=>s+h.unit*h.quantity,0));const pct=(v,t)=>t?100*v/t:0;
 function status(message){
   const line=$('status');
   line.textContent=message;line.hidden=!message;
 }
-function snapshot(){const d=new Date();const key=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const row={date:key,value:total()};history=history.filter(x=>x.date!==key).concat(row).slice(-730);save('rs3-history',history);queueBackup();}
+function snapshot(){
+  if(usingExample)return;
+  if(holdings.length||balances.length||flips.length){
+    const d=new Date(),key=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+    history=history.filter(x=>x.date!==key).concat({date:key,value:total()}).slice(-730);
+    save('rs3-history',history);
+  }
+  queueBackup();
+}
 function renderMarketSummary(){
   if(!market?.at)return;
   const checked=new Date(market.at);
@@ -42,7 +51,8 @@ function applyMarket(m,updates){
     if(quote.time>=freshSince)priced.add(holding.id);
   }
   market={...m,priced:priced.size};save('rs3-market',market);
-  save('rs3-holdings',holdings);snapshot();render();
+  if(!usingExample)save('rs3-holdings',holdings);
+  snapshot();render();
   status('');renderMarketSummary();
 }
 const normalize=s=>String(s).toLowerCase().replace(/3rd/g,'third').replace(/[^a-z0-9]/g,'');
@@ -50,14 +60,19 @@ function validTrade(unit,time,now){
   return Number.isSafeInteger(unit)&&unit>0&&Number.isSafeInteger(time)&&time>0&&time<=now+300;
 }
 const tradeSides=[['Instant buy','high','highTime'],['Instant sell','low','lowTime']];
-function latestReportedTrade(raw,now){
-  if(!raw)return null;
-  let latest=null;
+function reportedTrades(raw,now){
+  const trades=[];
   for(const [side,priceKey,timeKey] of tradeSides){
-    const unit=raw[priceKey],time=raw[timeKey];
-    if(validTrade(unit,time,now)&&(!latest||time>latest.time))latest={unit,time,side};
+    const unit=raw?.[priceKey],time=raw?.[timeKey];
+    if(validTrade(unit,time,now))trades.push({unit,time,side});
   }
-  return latest;
+  return trades.sort((a,b)=>b.time-a.time);
+}
+function cachedTrades(id){
+  if(market?.itemTrades)return market.itemTrades[id]??[];
+  const trades=market?.trades?.filter(trade=>trade.id===id)??[];
+  const latest=market?.latestTrades?.[id];
+  return trades.length?trades.sort((a,b)=>b.time-a.time):latest?[latest]:[];
 }
 function priceFromTrade(trade){
   return trade?{unit:trade.unit,time:trade.time,method:'Latest '+trade.side.toLowerCase()}:null;
@@ -71,39 +86,31 @@ async function refresh(){
   try{
     const latest=(await wiki('/latest')).data;
     if(!latest||typeof latest!=='object'||Array.isArray(latest))throw Error('Unexpected price response');
-    const prices={},updates=[],trades=[],latestTrades={},now=Date.now()/1000;
+    const prices={},updates=[],itemTrades={},now=Date.now()/1000;
     const freshSince=now-7*86400;
     for(const [id,raw] of Object.entries(latest)){
-      const trade=latestReportedTrade(raw,now);
-      if(trade)latestTrades[id]=trade;
+      const trades=reportedTrades(raw,now);
+      if(trades.length)itemTrades[id]=trades;
     }
     for(const [index,h] of holdings.entries()){
-      const trade=latestTrades[h.id],needsFirstPrice=h.automatic&&h.unit===0;
+      const trade=itemTrades[h.id]?.[0],needsFirstPrice=h.automatic&&h.unit===0;
       const q=trade&&(needsFirstPrice||trade.time>=freshSince)?priceFromTrade(trade):null;
       if(q&&h.id!==995&&Number.isSafeInteger(q.unit*h.quantity)){
         prices[h.id]=q;
         if(h.automatic)updates[index]=q;
       }
     }
-    const trackedIds=new Set([...holdings,...flips].map(item=>item.id));
-    for(const id of trackedIds){
-      const raw=latest[id];
-      for(const [side,priceKey,timeKey] of tradeSides){
-        const unit=raw?.[priceKey],time=raw?.[timeKey];
-        if(validTrade(unit,time,now))trades.push({id,side,unit,time});
-      }
-    }
     const projected=holdings.reduce((s,h,index)=>s+(updates[index]?.unit??h.unit)*h.quantity,0)+balances.reduce((s,h)=>s+h.unit*h.quantity,0);
     if(!Number.isSafeInteger(projected))throw Error('Updated total too large');
-    applyMarket({at:Date.now(),prices,trades,latestTrades},updates);renderTrades();
+    applyMarket({at:Date.now(),prices,itemTrades},updates);updateFlipPrices();renderTrades();
   }catch(e){status('Live prices unavailable · saved values retained ('+e.message+')');$('tradeStatus').textContent='Refresh failed. Showing saved reports, if available.';}
   finally{busy=false;$('refresh').disabled=false;}
 }
 function openPortfolio(){
   const firstOpen=$('app').hidden;
-  $('setup').hidden=true;$('app').hidden=false;$('refresh').disabled=false;
+  $('app').hidden=false;$('refresh').disabled=false;
   render();renderEditor();renderFlips();renderBalances();renderTrades();renderMarketSummary();snapshot();renderHistory();
-  status('Portfolio saved on this device · tap Refresh to check prices');
+  status(usingExample?'':'Portfolio saved on this device · tap Refresh to check prices');
   if(firstOpen)queueMicrotask(refresh);
 }
 async function itemCatalog(){
@@ -178,6 +185,10 @@ function editedHoldings(){
 function savePortfolioData(){
   save('rs3-legacy-investment-gp',legacyInvestmentGP);
   save('rs3-holdings',holdings);save('rs3-balances',balances);
+  if(usingExample){
+    save('rs3-flips',flips);save('rs3-history',history);
+    usingExample=false;$('exampleNotice').hidden=true;
+  }
 }
 function savePortfolio(){savePortfolioData();snapshot();render();renderTrades();}
 function addItem(item,invested){
@@ -185,7 +196,7 @@ function addItem(item,invested){
     if(hasHolding(holdings,item.id,invested))return;
     holdings=editedHoldings();
     const automatic=item.id!==995;
-    const trade=automatic?(market?.latestTrades?.[item.id]??market?.trades?.filter(t=>t.id===item.id).sort((a,b)=>b.time-a.time)[0]):null;
+    const trade=automatic?cachedTrades(item.id)[0]:null;
     const q=priceFromTrade(trade);
     const holding={id:item.id,name:item.name,category:invested?INVESTMENTS:ownedCategory(item.id),quantity:1,unit:automatic?(q?.unit??0):1,automatic};
     if(!Number.isSafeInteger(total()+holding.unit))throw Error('Total too large');
@@ -230,13 +241,13 @@ function readFlips(items){
 }
 function editedFlips(){
   return readFlips(flips.map((item,i)=>{
-    const inputs=[...$('flipEditor').children[i].querySelectorAll('input')];
-    if(inputs.some(input=>!input.validity.valid))throw Error('Use nonnegative whole GP and quantities for active flips');
-    const [quantity,buy,target]=inputs.map(input=>input.value===''?null:input.valueAsNumber);
-    return {...item,quantity:quantity??0,buy,target};
+    const input=$('flipEditor').children[i].querySelector('input');
+    if(!input.validity.valid)throw Error('Use nonnegative whole quantities for active flips');
+    return {...item,quantity:input.value===''?0:input.valueAsNumber};
   }));
 }
 function saveFlips(){
+  if(usingExample)savePortfolioData();
   save('rs3-flips',flips);
   queueBackup();
   renderTrades();
@@ -268,15 +279,28 @@ function renderFlips(){
   }
   flips.forEach((flip,index)=>{
     const row=document.createElement('div'),heading=document.createElement('div'),remove=document.createElement('button');
-    row.className='holding';heading.className='holding-heading';
+    row.className='holding flip-row';heading.className='holding-heading';
     remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+flip.name);remove.onclick=()=>removeFlip(index);
     heading.append(itemLabel(flip),remove);row.append(heading);
     row.insertAdjacentHTML('beforeend',`<div class="fields flip-fields">
-      <label>Quantity<input type="number" min="0" step="1" value="${flip.quantity}"></label>
-      <label>Buy price per item (GP)<input type="number" min="0" step="1" value="${flip.buy??''}"></label>
-      <label>Target sell price per item (GP)<input type="number" min="0" step="1" value="${flip.target??''}"></label>
+      <label class="flip-quantity">Quantity<input type="number" min="0" step="1" value="${flip.quantity}"></label>
+      <dl class="flip-quotes">
+        <div><dt class="muted">Latest instant sell</dt><dd data-trade-side="Instant sell"></dd></div>
+        <div><dt class="muted">Latest instant buy</dt><dd data-trade-side="Instant buy"></dd></div>
+      </dl>
     </div>`);
     box.append(row);
+  });
+  updateFlipPrices();
+}
+function updateFlipPrices(){
+  const rows=$('flipEditor').children;
+  flips.forEach((flip,index)=>{
+    const trades=cachedTrades(flip.id);
+    for(const price of rows[index].querySelectorAll('[data-trade-side]')){
+      const trade=trades.find(trade=>trade.side===price.dataset.tradeSide);
+      price.textContent=trade?trade.unit.toLocaleString('en-US')+' GP':'Unavailable';
+    }
   });
 }
 function renderTrades(){
@@ -287,7 +311,8 @@ function renderTrades(){
 function renderTradeGroup(group,items,empty){
   const box=$(group+'TradeRows');box.replaceChildren();
   const names=new Map(items.map(item=>[item.id,item]));
-  const reports=(market?.trades??[]).filter(t=>names.has(t.id)&&t.unit>=1000).sort((a,b)=>b.time-a.time);
+  const reports=[...names.keys()].flatMap(id=>cachedTrades(id).map(trade=>({...trade,id})))
+    .filter(trade=>trade.unit>=1000).sort((a,b)=>b.time-a.time);
   $(group+'TradeStatus').textContent=!items.length?empty:reports.length?'':'No saved trades at 1,000 GP or more per item.';
   $(group+'TradeStatus').hidden=reports.length>0;
   $(group+'TradeTable').hidden=!reports.length;
@@ -387,11 +412,12 @@ function renderHistory(){const s=$('historyChart'),ns='http://www.w3.org/2000/sv
 $('saveHoldings').onclick=()=>{try{holdings=editedHoldings();savePortfolio();status('Holdings saved locally. Automatic prices update on refresh.')}catch(e){status(e.message)}};
 const backupText=()=>JSON.stringify({holdings,flips,balances,legacyInvestmentGP,history,prefs},null,2);
 const backupFile=()=>new File([backupText()],'rs3-portfolio-backup.json',{type:'application/json'});
-const queueBackup=setupBackupAutosave({serialize:()=>$('app').hidden?null:backupText(),restore:restoreBackup});
+const queueBackup=setupBackupAutosave({serialize:()=>usingExample||$('app').hidden?null:backupText(),restore:restoreBackup});
 function downloadBackup(file){
   const url=URL.createObjectURL(file),link=document.createElement('a');
   link.href=url;link.download=file.name;link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
+  if(usingExample)savePortfolioData();
   $('backupStatus').textContent='Download started. Move the file to OneDrive to update your shared backup.';
 }
 $('export').onclick=async()=>{
@@ -418,6 +444,7 @@ $('export').onclick=async()=>{
     }else{
       downloadBackup(file);
     }
+    if(usingExample)savePortfolioData();
   }catch(e){
     if(e.name==='AbortError')message.textContent='Backup save canceled.';
     else message.textContent='Could not save the backup here. Try Download a copy, then move the file to OneDrive.';
@@ -426,13 +453,32 @@ $('export').onclick=async()=>{
   }
 };
 $('downloadBackup').onclick=()=>downloadBackup(backupFile());
-function restoreBackup(text){
-  const x=JSON.parse(text),restored=readPortfolio(x.holdings,x.balances??[],x.legacyInvestmentGP??0);
+function replacePortfolio(x){
+  const restored=readPortfolio(x.holdings,x.balances??[],x.legacyInvestmentGP??0);
   const restoredFlips=readFlips(x.flips??[]);
   const restoredHistory=Array.isArray(x.history)?x.history.filter(v=>v&&/^\d{4}-\d{2}-\d{2}$/.test(v.date)&&Number.isSafeInteger(v.value)&&v.value>=0).slice(-730):[];
   holdings=restored.holdings;flips=restoredFlips;balances=restored.balances;legacyInvestmentGP=restored.legacyInvestmentGP;history=restoredHistory;removed=null;removedFlip=null;$('undoRemove').hidden=true;
-  savePortfolioData();save('rs3-flips',flips);
-  openPortfolio();searchItems('holdings');searchItems('flipping');status('Portfolio imported · saved locally');
+}
+function saveReplacement(message){
+  savePortfolioData();save('rs3-flips',flips);save('rs3-history',history);
+  openPortfolio();searchItems('holdings');searchItems('flipping');status(message);
+}
+function restoreBackup(text){
+  replacePortfolio(JSON.parse(text));
+  saveReplacement('Portfolio imported · saved locally');
+}
+async function loadExample(){
+  try{
+    const response=await fetch('./example-portfolio.json');
+    if(!response.ok)throw Error('Example portfolio unavailable');
+    replacePortfolio(await response.json());
+  }catch{
+    openPortfolio();
+    status('Example portfolio unavailable · you can restore a backup under History');
+    return;
+  }
+  $('exampleNotice').hidden=false;
+  openPortfolio();
 }
 async function restore(e){
   try{
@@ -440,7 +486,16 @@ async function restore(e){
     if(file)restoreBackup(await file.text());
   }catch(e){status(e.message);}finally{e.target.value='';}
 }
-$('import').onchange=restore;$('firstImport').onchange=restore;$('startBlank').onclick=()=>{holdings=template.map(h=>({...h}));flips=[];balances=[];legacyInvestmentGP=0;savePortfolioData();save('rs3-flips',flips);openPortfolio();};
+$('import').onchange=restore;
+$('clearPortfolio').onclick=()=>{
+  if((!usingExample||!$('stopAutoBackup').hidden)&&!confirm('Clear all holdings, active flips, balances, and wealth history? A linked autosave backup may also be updated.'))return;
+  replacePortfolio({holdings:[]});
+  if(market){
+    market={...market,prices:{},priced:0};
+    save('rs3-market',market);
+  }
+  saveReplacement('Portfolio cleared · add items under Holdings or Flipping');
+};
 $('itemSearch').oninput=()=>searchItems('holdings');$('itemSearchForm').onsubmit=e=>{e.preventDefault();searchItems('holdings');};
 $('holdingDestination')?.addEventListener('change',()=>searchItems('holdings'));
 $('flipSearch').oninput=()=>searchItems('flipping');$('flipSearchForm').onsubmit=e=>{e.preventDefault();searchItems('flipping');};
@@ -468,9 +523,10 @@ $('pie').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')highligh
 $('pie').addEventListener('pointermove',e=>{if(!e.target.classList.contains('slice')&&e.pointerType==='mouse')highlight(selected);});
 $('pie').addEventListener('click',e=>{if(!e.target.classList.contains('slice'))clearSelection();});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(e=>status('Offline setup failed: '+e.message));
-if(localStorage.getItem('rs3-holdings')!==null){
+if(usingExample)loadExample();
+else{
   const restored=readPortfolio(holdings,balances,legacyInvestmentGP);
   holdings=restored.holdings;balances=restored.balances;legacyInvestmentGP=restored.legacyInvestmentGP;
   savePortfolioData();openPortfolio();
-}else{$('setup').hidden=false;$('refresh').disabled=true;}
+}
 setInterval(()=>{if(!$('app').hidden)refresh()},300000);
