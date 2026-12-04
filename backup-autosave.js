@@ -2,9 +2,9 @@ const fileAccess={mode:'readwrite'};
 const filename='rs3-portfolio-backup.json';
 const fileTypes=[{description:'JSON backup',accept:{'application/json':['.json']}}];
 
-function backupStore(){
+function backupStore(name){
   const database=new Promise((resolve,reject)=>{
-    const request=indexedDB.open('rs3-backup-settings',1);
+    const request=indexedDB.open(name,1);
     request.onupgradeneeded=()=>request.result.createObjectStore('settings');
     request.onsuccess=()=>resolve(request.result);
     request.onerror=()=>reject(request.error);
@@ -25,9 +25,9 @@ async function checksum(text){
   return Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
-export function setupBackupAutosave({serialize,restore}){
+export function setupBackupAutosave({serialize,restore,previewFile}){
   const panel=document.getElementById('backupAutosave');
-  if(!panel||typeof window.showSaveFilePicker!=='function'||!window.indexedDB||!window.crypto?.subtle)return ()=>{};
+  if(!panel||(!previewFile&&typeof window.showSaveFilePicker!=='function')||!window.indexedDB||!window.crypto?.subtle)return ()=>{};
 
   const choose=document.getElementById('chooseAutoBackup');
   const resume=document.getElementById('resumeAutoBackup');
@@ -37,23 +37,25 @@ export function setupBackupAutosave({serialize,restore}){
   panel.hidden=false;
 
   let link=null,busy=false,queued=false,conflict=false,permissionNeeded=false;
-  const transaction=backupStore();
+  const transaction=backupStore(previewFile?'rs3-preview-backup-settings':'rs3-backup-settings');
   const tell=text=>{message.textContent=text;};
   const read=async handle=>(await handle.getFile()).text();
   function showControls(){
-    choose.textContent=link?'Choose another file':'Enable autosave';
+    choose.textContent=previewFile?'Enable test autosave':link?'Choose another file':'Enable autosave';
+    choose.hidden=!!(previewFile&&link);
     resume.hidden=!link||!permissionNeeded;
     restoreFile.hidden=!link||!conflict||permissionNeeded;
     stop.hidden=!link;
     for(const button of [choose,resume,restoreFile,stop])button.disabled=busy;
   }
   async function remember(record){
-    await transaction('readwrite',store=>record?store.put(record,'backup'):store.delete('backup'));
+    const saved=previewFile&&record?{hash:record.hash}:record;
+    await transaction('readwrite',store=>saved?store.put(saved,'backup'):store.delete('backup'));
     link=record;
   }
   function changedOnDisk(){
     conflict=true;
-    tell('Autosave paused. The shared backup differs. Download a copy to keep local changes before restoring the shared file.');
+    tell(previewFile?'Test autosave paused. Restore the linked test backup to continue.':'Autosave paused. The shared backup differs. Download a copy to keep local changes before restoring the shared file.');
   }
   async function checkPermission(){
     permissionNeeded=(await link.handle.queryPermission(fileAccess))!=='granted';
@@ -64,7 +66,11 @@ export function setupBackupAutosave({serialize,restore}){
     if(!link||!await checkPermission())return;
     const {handle,hash}=link;
     const existing=await read(handle),data=serialize();
-    if(data===null){if(existing)changedOnDisk();return;}
+    if(data===null){
+      if(existing)changedOnDisk();
+      else if(previewFile)tell('Test autosave on · saves after you start a portfolio');
+      return;
+    }
     const existingHash=await checksum(existing);
     if(existing===data){
       if(hash!==existingHash)await remember({handle,hash:existingHash});
@@ -115,7 +121,7 @@ export function setupBackupAutosave({serialize,restore}){
     if(!queued){queued=true;queueMicrotask(flush);}
   }
   choose.onclick=()=>run(async()=>{
-    const handle=await window.showSaveFilePicker({id:'rs3-backup',suggestedName:filename,types:fileTypes});
+    const handle=previewFile?await previewFile():await window.showSaveFilePicker({id:'rs3-backup',suggestedName:filename,types:fileTypes});
     const existing=await read(handle);
     await remember({handle,hash:existing===''?await checksum(existing):null});
     conflict=false;
@@ -131,10 +137,10 @@ export function setupBackupAutosave({serialize,restore}){
     const {handle}=link;
     const text=await read(handle);
     const hash=await checksum(text);
-    try{restore(text);}catch{tell('The shared file is not a valid portfolio backup.');return;}
+    try{restore(text);}catch{tell('The file is not a valid portfolio backup.');return;}
     await remember({handle,hash});
     conflict=false;
-    tell('Shared backup restored · autosave on');
+    tell(previewFile?'Test backup restored · autosave on':'Shared backup restored · autosave on');
   });
   stop.onclick=()=>run(async()=>{
     await remember(null);
@@ -144,7 +150,8 @@ export function setupBackupAutosave({serialize,restore}){
   });
   window.addEventListener('focus',()=>{if(link)queue();});
   run(async()=>{
-    link=await transaction('readonly',store=>store.get('backup'))??null;
+    const saved=await transaction('readonly',store=>store.get('backup'));
+    if(saved)link=previewFile?{handle:await previewFile(),hash:saved.hash}:saved;
     if(link)await sync();
   });
   return queue;

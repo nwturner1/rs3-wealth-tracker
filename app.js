@@ -1,4 +1,4 @@
-import { setupBackupAutosave } from './backup-autosave.js';
+import { setupBackupAutosave } from './backup-autosave.js?v=35';
 
 const $=id=>document.getElementById(id),cats=['Green partyhat',"Red Hallowe'en mask",'Santa hat','Cash and spirit shards','Investments','GE trading capital','Third Age collection'],colors=['#16803d','#991b1b','#ef4444','#d9aa20','#0891b2','#2563eb','#8b5cf6'];
 const INVESTMENTS=4,TRADING_CAPITAL=5;
@@ -425,7 +425,13 @@ function renderHistory(){const s=$('historyChart'),ns='http://www.w3.org/2000/sv
 $('saveHoldings').onclick=()=>{try{holdings=editedHoldings();savePortfolio();status('Holdings saved locally. Automatic prices update on refresh.')}catch(e){status(e.message)}};
 const backupText=()=>JSON.stringify({holdings,flips,balances,legacyInvestmentGP,history,prefs},null,2);
 const backupFile=()=>new File([backupText()],'rs3-portfolio-backup.json',{type:'application/json'});
-const queueBackup=setupBackupAutosave({serialize:()=>usingExample||$('app').hidden?null:backupText(),restore:restoreBackup});
+const isPublishedTracker=location.origin==='https://nwturner1.github.io'&&location.pathname.startsWith('/rs3-wealth-tracker/');
+const previewFile=!isPublishedTracker&&typeof navigator.storage?.getDirectory==='function'
+  ? async(create=true)=>(await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json',{create})
+  : null;
+const queueBackup=isPublishedTracker||previewFile
+  ? setupBackupAutosave({serialize:()=>usingExample||$('app').hidden?null:backupText(),restore:restoreBackup,previewFile})
+  : ()=>{};
 function downloadBackup(file){
   const url=URL.createObjectURL(file),link=document.createElement('a');
   link.href=url;link.download=file.name;link.click();
@@ -433,13 +439,13 @@ function downloadBackup(file){
   if(usingExample)savePortfolioData();
   $('backupStatus').textContent='Download started. Move the file to OneDrive to update your shared backup.';
 }
-$('export').onclick=async()=>{
+async function saveBackup(){
   const file=backupFile(),message=$('backupStatus');
   $('export').disabled=true;
   message.textContent='';
   try{
-    if(typeof window.showSaveFilePicker==='function'){
-      const handle=await window.showSaveFilePicker({
+    if(previewFile||typeof window.showSaveFilePicker==='function'){
+      const handle=previewFile?await previewFile():await window.showSaveFilePicker({
         id:'rs3-backup',suggestedName:file.name,types:[{description:'JSON backup',accept:{'application/json':['.json']}}]
       });
       const writable=await handle.createWritable();
@@ -450,7 +456,7 @@ $('export').onclick=async()=>{
         await writable.abort().catch(()=>{});
         throw e;
       }
-      message.textContent='Backup saved to your selected file.';
+      message.textContent=previewFile?'Test backup saved in this browser.':'Backup saved to your selected file.';
     }else if(typeof navigator.share==='function'&&navigator.canShare?.({files:[file]})){
       await navigator.share({files:[file]});
       message.textContent='Check OneDrive for the updated backup before switching devices.';
@@ -460,12 +466,39 @@ $('export').onclick=async()=>{
     if(usingExample)savePortfolioData();
   }catch(e){
     if(e.name==='AbortError')message.textContent='Backup save canceled.';
-    else message.textContent='Could not save the backup here. Try Download a copy, then move the file to OneDrive.';
+    else message.textContent=previewFile?'Could not save the test backup in this browser.':'Could not save the backup here. Try Download a copy, then move it to OneDrive.';
   }finally{
     $('export').disabled=false;
   }
-};
-$('downloadBackup').onclick=()=>downloadBackup(backupFile());
+}
+if(isPublishedTracker||previewFile){
+  $('backupWrites').hidden=false;
+  $('export').onclick=saveBackup;
+}
+if(isPublishedTracker){
+  $('backupHelp').hidden=false;
+  $('downloadBackup').onclick=()=>downloadBackup(backupFile());
+}else{
+  $('localBackupNotice').hidden=false;
+  $('sharedBackupIntro').hidden=true;
+  $('sharedAutosaveInfo').hidden=true;
+  $('downloadBackup').hidden=true;
+  if(previewFile){
+    $('export').textContent='Save test backup';
+    $('autoBackupHeading').textContent='Test autosave';
+    $('restoreAutoBackup').textContent='Restore linked test backup';
+    $('restorePreviewBackup').hidden=false;
+    $('restorePreviewBackup').onclick=async()=>{
+      try{
+        const handle=await previewFile(false);
+        restoreBackup(await (await handle.getFile()).text());
+        $('backupStatus').textContent='Test backup restored.';
+      }catch(error){
+        $('backupStatus').textContent=error.name==='NotFoundError'?'Save a test backup first.':error.message;
+      }
+    };
+  }else $('localBackupNotice').textContent='This browser can restore a JSON backup. Test saving requires browser storage.';
+}
 function replacePortfolio(x){
   const restored=readPortfolio(x.holdings,x.balances??[],x.legacyInvestmentGP??0);
   const restoredFlips=readFlips(x.flips??[]);
@@ -502,7 +535,9 @@ async function restore(e){
 }
 $('import').onchange=restore;
 $('clearPortfolio').onclick=()=>{
-  if((!usingExample||!$('stopAutoBackup').hidden)&&!confirm('Clear all holdings, active flips, balances, and wealth history? A linked autosave backup may also be updated.'))return;
+  const backupWarning=isPublishedTracker?' A linked autosave backup may also be updated.'
+    : $('stopAutoBackup').hidden?'':' The test backup may also be updated.';
+  if((!usingExample||!$('stopAutoBackup').hidden)&&!confirm('Clear all holdings, active flips, balances, and wealth history?'+backupWarning))return;
   replacePortfolio({holdings:[]});
   if(market){
     market={...market,prices:{},priced:0};

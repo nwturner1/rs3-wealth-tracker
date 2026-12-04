@@ -58,21 +58,26 @@
 </section>
 </div>
 <section id="history" class="page" hidden><article class="panel"><h2>Daily wealth</h2><p class="muted">Snapshots are saved on this device when the app is open.</p><svg id="historyChart" viewBox="0 0 320 160" aria-label="Wealth history"></svg><div id="historyRows"></div></article>
-<article class="panel"><h2>Backup</h2><p class="muted">Switching devices? Restore the latest backup on the device you’re moving to before editing. Save your edits, then replace the same backup file in OneDrive.</p>
+<article class="panel"><h2>Backup</h2>
+<p id="localBackupNotice" class="muted" hidden>Test backups are stored in this browser. Restoring from OneDrive only reads the file.</p>
+<div id="backupWrites" hidden>
+<p id="sharedBackupIntro" class="muted">Switching devices? Restore the latest backup on the device you’re moving to before editing. Save your edits, then replace the same backup file in OneDrive.</p>
 <button id="export" type="button">Save backup…</button> <button id="downloadBackup" type="button">Download a copy</button>
+<button id="restorePreviewBackup" type="button" hidden>Restore test backup</button>
 <p id="backupStatus" class="muted" role="status"></p>
 <div id="backupAutosave" hidden>
-  <h3>Windows autosave</h3>
-  <p class="muted">Choose a backup file in your synced OneDrive folder. The tracker updates it after you save changes. If the file already has a different portfolio, restore it here first.</p>
+  <h3 id="autoBackupHeading">Windows autosave</h3>
+  <p id="sharedAutosaveInfo" class="muted">Choose a backup file in your synced OneDrive folder. The tracker updates it after you save changes. If the file already has a different portfolio, restore it here first.</p>
   <button id="chooseAutoBackup" type="button">Enable autosave</button>
   <button id="resumeAutoBackup" type="button" hidden>Allow file access</button>
   <button id="restoreAutoBackup" type="button" hidden>Restore shared file to this device</button>
   <button id="stopAutoBackup" type="button" hidden>Turn off autosave</button>
   <p id="autoBackupStatus" class="muted" role="status"></p>
 </div>
+</div>
 <label>Restore backup (replaces this device’s portfolio)<input id="import" type="file" accept="application/json,.json"></label>
-<details><summary>Use OneDrive on Windows and iPhone</summary><p class="muted"><strong>Windows:</strong> Use Enable autosave and choose your synced OneDrive folder. Allow file access again if your browser asks.</p><p class="muted"><strong>iPhone:</strong> Turn on OneDrive under Browse → More → Edit in the Files app. Use the share sheet to save the backup to OneDrive. If OneDrive is unavailable in the share sheet, download a copy and move it to OneDrive in Files.</p></details>
+<details id="backupHelp" hidden><summary>Use OneDrive on Windows and iPhone</summary><p class="muted"><strong>Windows:</strong> Use Enable autosave and choose your synced OneDrive folder. Allow file access again if your browser asks.</p><p class="muted"><strong>iPhone:</strong> Turn on OneDrive under Browse → More → Edit in the Files app. Use the share sheet to save the backup to OneDrive. If OneDrive is unavailable in the share sheet, download a copy and move it to OneDrive in Files.</p></details>
 <p><button id="clearPortfolio" type="button">Clear all items</button></p>
 </article>
 </section>
-<section id="alerts" class="page" hidden><article class="panel"><h2>Background alerts</h2><p>Coming in the Cloudflare Worker setup.</p><p class="muted">This standalone version checks prices while open. It does not run background polling or send notifications.</p><p class="muted">Export your portfolio under History before moving to a different app address.</p></article></section></div></main><script type="module" src="./app.js?v=32"></script></body></html>
+<section id="alerts" class="page" hidden><article class="panel"><h2>Background alerts</h2><p>Coming in the Cloudflare Worker setup.</p><p class="muted">This standalone version checks prices while open. It does not run background polling or send notifications.</p><p class="muted">Use History on the published tracker to export your portfolio.</p></article></section></div></main><script type="module" src="./app.js?v=35"></script></body></html>
