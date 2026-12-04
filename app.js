@@ -63,6 +63,7 @@ function validTrade(unit,time,now){
   return Number.isSafeInteger(unit)&&unit>0&&Number.isSafeInteger(time)&&time>0&&time<=now+300;
 }
 const tradeSides=[['Instant buy','high','highTime'],['Instant sell','low','lowTime']];
+const tradeTimeFormat=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
 function reportedTrades(raw,now){
   const trades=[];
   for(const [side,priceKey,timeKey] of tradeSides){
@@ -336,7 +337,7 @@ function renderTradeGroup(group,items,empty){
     row.querySelector('dt').textContent=report.side;
     row.querySelector('dd').textContent=report.unit.toLocaleString('en-US')+' GP';
     const time=row.querySelector('time');
-    time.dateTime=date.toISOString();time.textContent=date.toLocaleString();
+    time.dateTime=date.toISOString();time.textContent=tradeTimeFormat.format(date);
     box.append(row);
   }
 }
