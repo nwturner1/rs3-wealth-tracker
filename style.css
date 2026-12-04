@@ -1,9 +1,19 @@
 :root{color-scheme:light dark;--bg:#f3f5f5;--panel:#fff;--text:#172124;--muted:#667477;--line:#dce2e3;--accent:#087c55;--hover:#eaf3ef} @media(prefers-color-scheme:dark){:root{--bg:#101617;--panel:#192123;--text:#e9f0ef;--muted:#a1afaf;--line:#303c3e;--accent:#68d7a7;--hover:#243632}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,sans-serif}main{max-width:660px;margin:auto;padding: max(24px,env(safe-area-inset-top)) 16px max(28px,env(safe-area-inset-bottom))}header{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{font-size:27px;margin:2px 0 8px;letter-spacing:-.8px}h2{font-size:17px;margin:16px 0 10px}.eyebrow{font-size:11px;letter-spacing:2px;color:var(--muted);margin:0}.muted,#status,.hint{font-size:12px;color:var(--muted);line-height:1.5}.panel{background:var(--panel);border:1px solid var(--line);border-radius:19px;padding:16px;margin:12px 0}.panel h2:first-child{margin-top:0}button{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:11px;padding:10px 12px;cursor:pointer}button:active{opacity:.7}button:disabled{opacity:.4}#refresh{white-space:nowrap;color:var(--accent)}.chart{max-width:350px;margin:0 auto;position:relative}.chart svg{width:100%;display:block;overflow:visible}.center{position:absolute;inset:28%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;pointer-events:none;gap:4px}.center strong{font-size:clamp(25px,7vw,34px);letter-spacing:-1px;font-variant-numeric:tabular-nums}.center span,.center small{font-size:12px;color:var(--muted)}.slice{cursor:pointer;transition:opacity .12s}.slice:focus{outline:none}.slice:focus-visible{stroke:var(--text);stroke-width:2px;vector-effect:non-scaling-stroke}.slice.muted{opacity:.3}.hint{text-align:center;margin:4px 0 10px}.row{display:grid;grid-template-columns:10px minmax(0,1fr) auto 44px;gap:9px;align-items:center;padding:13px 4px;border-bottom:1px solid var(--line);font-size:13px;cursor:pointer}.row.active{background:var(--hover);border-radius:7px}.dot{width:10px;height:10px;border-radius:3px}.amount{font-weight:650;font-variant-numeric:tabular-nums}.pct{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}.metric small{display:block;color:var(--muted);font-size:12px}.metric strong{display:block;font-size:24px;letter-spacing:-.6px;margin:5px 0}.holding{border-bottom:1px solid var(--line);padding:12px 0}.holding strong{display:block;margin-bottom:7px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{display:block;font-size:12px;color:var(--muted);margin:8px 0}input:not([type=checkbox]){width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:16px system-ui;margin-top:5px}input[type=checkbox]{accent-color:var(--accent);margin-right:8px}.check{display:flex;align-items:center;font-size:14px;color:var(--text)}#subscribe,#saveHoldings,#saveFlips,#login{background:var(--accent);color:var(--bg);border-color:var(--accent)}.secondary{margin:8px 5px 0 0}#historyChart{width:100%;margin:10px 0}.hist{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0;font-size:13px}[hidden]{display:none!important}
 
 .game-picker{display:flex;align-items:center;gap:8px}
-.game-picker .eyebrow{margin:0}
 .game-picker button{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;min-width:108px;min-height:44px;padding:6px 8px;border-radius:8px;font-size:14px;color:var(--accent);white-space:nowrap}
 .game-picker button:hover{background:var(--hover)}
+header h1{font-size:clamp(23px,6.5vw,27px);margin:0;white-space:nowrap}
+.market-status{display:flex;align-items:center;gap:8px;margin:6px 0 12px}
+.market-status p{flex:0 1 auto;min-width:0;margin:0}
+.market-status time{white-space:nowrap}
+.market-status #refresh{flex:none;min-height:44px;padding:6px 9px;font-size:12px}
+.chart-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
+.wealth-total{display:flex;flex-direction:column;gap:4px;min-width:0}
+.wealth-total span{font-size:13px;color:var(--muted)}
+.wealth-total strong{font-size:clamp(26px,7vw,34px);letter-spacing:-1px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chart-card-heading .chart-holding-limit{flex:none;flex-direction:column;align-items:flex-end;gap:5px;font-size:12px}
+.chart-card-heading .chart-holding-limit input[type=number]{width:3.5rem;font-size:14px}
 .desktop-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:14px 0}
 .desktop-nav button{font-size:13px;padding:10px 6px}
 .desktop-nav button.selected{background:var(--accent);color:var(--bg);border-color:var(--accent)}
@@ -68,5 +78,7 @@
 .legend-label,#centerLabel{overflow-wrap:anywhere}
 .legend-details{grid-column:2/-1;display:grid;gap:4px}
 .legend-details>span{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;overflow-wrap:anywhere}
+.holding-quote-note{grid-column:2/-1;color:var(--muted);font-size:12px;line-height:1.5;font-weight:400}
+.legend-details .holding-quote-note{grid-column:1/-1}
 
 #holdingDestination{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px}.holding-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.holdings-controls{margin:12px 0}

@@ -46,15 +46,15 @@ function snapshot(){
 }
 function renderMarketSummary(){
   const {quoted,tracked}=marketQuoteCounts(holdings,flips,market);
-  const failed=failedRefreshAt!==null,checked=new Date(failedRefreshAt??market?.at);
-  const summary=`${quoted} ${failed?'saved':'live'} quotes · ${tracked} tracked`;
+  const failed=failedRefreshAt!==null,checked=new Date(market?.at);
+  const summary=`${quoted} of ${tracked} quotes ${failed?'saved':'live'}`;
   const line=$('lastMarketCheck');
   if(Number.isFinite(checked.getTime())){
     const time=document.createElement('time');
-    time.dateTime=checked.toISOString();time.textContent=checked.toLocaleString();
-    line.replaceChildren(summary,failed?' · refresh failed at ':' · ',time,
-      failed?' · using saved prices':' · missing/stale quotes retain saved values');
-  }else line.textContent=summary+' · No price check yet';
+    time.dateTime=checked.toISOString();time.textContent=checked.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+    time.title=checked.toLocaleString();
+    line.replaceChildren(summary+' · Updated ',time);
+  }else line.textContent=summary+' · Not updated yet';
   line.hidden=false;
 }
 function applyMarket(m,updates){
@@ -94,10 +94,10 @@ async function refresh(){
     failedRefreshAt=null;status('');
   }catch(e){
     failedRefreshAt=Date.now();
-    status('Live prices unavailable · saved values retained ('+e.message+')');
+    status('Live prices unavailable · try Refresh again');
     $('tradeStatus').textContent='Refresh failed. Showing saved reports, if available.';
   }finally{
-    renderMarketSummary();busy=false;$('refresh').disabled=false;
+    renderMarketSummary();renderHoldingQuoteStatus();busy=false;$('refresh').disabled=false;
   }
 }
 function openPortfolio(){
@@ -319,6 +319,7 @@ function highlight(i){
   $('centerValue').textContent=entry?pct(entry.value,t).toFixed(1)+'%':gp(t);
   $('centerLabel').textContent=entry?entry.label:'Total wealth';
   $('centerGP').textContent=entry?gp(entry.value)+' GP':'GP';
+  $('chartSelection').hidden=!entry;
 }
 function toggleSelection(i){
   selected=selected===i?-1:i;
@@ -344,12 +345,13 @@ function interact(el,i){
 }
 function render(){
   const values=portfolioValues(holdings,tradingCapital(flips,market),game.id),t=values.total;
+  $('totalWealth').textContent=gp(t)+' GP';
   const svg=$('pie'),legend=$('legend'),ns='http://www.w3.org/2000/svg';
   chartEntries=buildChartEntries(holdings,values,chartHoldingLimit,game.id);
   svg.replaceChildren();legend.replaceChildren();
   let angle=-Math.PI/2;
   const point=(r,x)=>[170+r*Math.cos(x),170+r*Math.sin(x)].join(' ');
-  chartEntries.forEach(({label,value,color,details},i)=>{
+  chartEntries.forEach(({label,value,color,details,group},i)=>{
     const sweep=value/t*Math.PI*2,gap=Math.min(.009,sweep/4),start=angle+gap,end=angle+sweep-gap;
     const largeArc=end-start>Math.PI?1:0,percent=pct(value,t).toFixed(1)+'%';
     const slice=document.createElementNS(ns,'path');
@@ -365,12 +367,18 @@ function render(){
     row.innerHTML='<span class="dot"></span><span class="legend-label"></span><span class="amount"></span><span class="pct"></span>';
     const [dot,name,amount,share]=row.children;
     dot.style.background=color;name.textContent=label;amount.textContent=gp(value);share.textContent=percent;
+    if(group==='owned'){
+      const index=holdings.findIndex(item=>!isInvested(item)&&item.name===label&&item.unit*item.quantity===value);
+      if(index>=0)row.dataset.quoteHoldingIndex=index;
+    }
     if(details?.length){
       const summary=document.createElement('span');
       summary.className='legend-details muted';
       for(const item of details){
         const line=document.createElement('span'),itemName=document.createElement('span'),itemAmount=document.createElement('span');
         itemName.textContent=item.label;itemAmount.textContent=gp(item.value);
+        const index=holdings.findIndex(holding=>isInvested(holding)===(label==='Investments')&&holding.name===item.label&&holding.unit*holding.quantity===item.value);
+        if(index>=0)line.dataset.quoteHoldingIndex=index;
         line.append(itemName,itemAmount);summary.append(line);
       }
       row.append(summary);
@@ -378,14 +386,40 @@ function render(){
     interact(row,i);legend.append(row);
   });
   clearSelection();
+  renderHoldingQuoteStatus();
   $('tradingCapital').textContent=gp(values.trading)+' GP';
   const stats=[['Total wealth',t],['Owned items',values.owned],['Cash & trading',values.cash+values.trading],['Investments',values.investments]];
   $('metrics').innerHTML=stats.map(([name,value])=>'<div class="metric"><small>'+name+'</small><strong>'+gp(value)+'</strong><small>'+pct(value,t).toFixed(1)+'% of wealth</small></div>').join('');
   renderHistory();
 }
+function holdingQuoteIssue(holding){
+  if(!holding.automatic)return '';
+  if(failedRefreshAt!==null)return 'refresh failed';
+  const trade=cachedTrades(holding.id,market)[0];
+  if(market?.at&&!trade)return 'no Wiki quote available';
+  if(trade&&trade.time<market.at/1000-7*86400)return 'latest trade is over 7 days old';
+  return '';
+}
 function editorPriceDetail(holding){
+  if(!holding.automatic)return holding.id===995?'1 GP per coin':'Manual price';
+  const saved=holding.unit?'Saved price: '+gp(holding.unit)+' GP':'No saved price';
+  const issue=holdingQuoteIssue(holding);
+  if(issue)return saved+' · '+issue;
   if(holding.tradeTime)return new Date(holding.tradeTime*1000).toLocaleString()+' · '+(holding.method||'Market quote');
-  return holding.automatic&&holding.unit===0?'Waiting for a Wiki trade price':'Saved estimate / manual price';
+  return holding.unit?saved+' · waiting for a Wiki quote':'Waiting for a Wiki trade price';
+}
+function renderHoldingQuoteStatus(){
+  holdings.forEach((holding,index)=>{
+    const detail=$('holdings').querySelector(`[data-holding-index="${index}"] small`);
+    if(detail)detail.textContent=editorPriceDetail(holding);
+  });
+  for(const row of $('legend').querySelectorAll('[data-quote-holding-index]')){
+    const holding=holdings[Number(row.dataset.quoteHoldingIndex)];
+    let note=row.querySelector(':scope > .holding-quote-note');
+    if(!holdingQuoteIssue(holding)){note?.remove();continue;}
+    if(!note){note=document.createElement('small');note.className='holding-quote-note';row.append(note);}
+    note.textContent=editorPriceDetail(holding);
+  }
 }
 function updateEditorPrice(index,previousUnit,holding){
   const row=$('holdings').querySelector(`[data-holding-index="${index}"]`),unit=row?.querySelector('[data-u]');
