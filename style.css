@@ -27,35 +27,38 @@
   .trading-capital{margin:12px 0}
   .trading-capital strong{margin-bottom:0;font-variant-numeric:tabular-nums}
 }
-.holding-heading,.search-result{display:flex;align-items:center;justify-content:space-between;gap:12px}.holding-heading strong{margin:0}.holding-heading button{font-size:12px}.search-fields{display:flex;align-items:center;gap:8px}.search-fields input{min-width:0}.search-result{padding:8px 0;border-bottom:1px solid var(--line)}.search-result span{overflow-wrap:anywhere}.table-scroll{overflow-x:auto}.trade-table{width:100%;min-width:520px;border-collapse:collapse;font-size:13px}.trade-table th,.trade-table td{text-align:left;padding:12px 8px;border-bottom:1px solid var(--line);vertical-align:top}.trade-table th{color:var(--muted);font-size:12px}a{color:var(--accent)}
+.holding-heading,.search-result{display:flex;align-items:center;justify-content:space-between;gap:12px}.holding-heading strong{margin:0}.holding-heading button{font-size:12px}.search-fields{display:flex;align-items:center;gap:8px}.search-fields input{min-width:0}.search-result{padding:8px 0;border-bottom:1px solid var(--line)}.search-result span{overflow-wrap:anywhere}a{color:var(--accent)}
 
 .item-label{display:inline-flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
 .item-icon{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:7px;background:var(--bg);position:relative}
 .item-icon::before{content:"◇";color:var(--muted);position:absolute}
 .item-icon.loaded::before{display:none}
 .item-icon img{position:relative;object-fit:contain}
-.holding-heading .item-label{font-weight:650}
-.flip-row{display:grid;gap:8px}
-.flip-row:first-child{padding-top:4px}
-.flip-row:last-child{border-bottom:0;padding-bottom:0}
-.flip-row a.item-label{text-underline-offset:3px}
+.holding-heading .item-label,.trade-report .item-label{font-weight:650}
+.flip-row,.trade-report{display:grid;gap:8px}
+.flip-row:first-child,.trade-report:first-child{padding-top:4px}
+.flip-row:last-child,.trade-report:last-child{border-bottom:0;padding-bottom:0}
+.flip-row a.item-label,.trade-report a.item-label{text-underline-offset:3px}
 .flip-row .holding-heading button{flex:none;min-height:36px;padding:6px 9px;border-color:transparent;color:var(--muted)}
 .flip-row .holding-heading button:hover,.flip-row .holding-heading button:focus-visible{border-color:var(--line);color:var(--text)}
 .flip-fields{grid-template-columns:76px minmax(0,1fr);gap:12px}
 .flip-quantity{margin:0;padding-top:7px;line-height:1.5}
 .flip-quantity input[type=number]{margin-top:3px;padding:5px 8px}
-.flip-quotes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
-.flip-quotes>div{padding:6px 12px}
-.flip-quotes>div+div{border-inline-start:1px solid var(--line)}
-.flip-quotes dd{margin:2px 0 0;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.quote-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
+.quote-details>div{padding:6px 12px}
+.quote-details>div+div{border-inline-start:1px solid var(--line)}
+.quote-details dd{margin:2px 0 0;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 @media(max-width:440px){
   .flip-fields{grid-template-columns:minmax(0,1fr);gap:8px}
   .flip-quantity{display:flex;align-items:center;gap:8px;padding-top:0}
   .flip-quantity input[type=number]{width:64px;margin:0}
-  .flip-quotes>div{padding-inline:8px}
+  .quote-details>div{padding-inline:8px}
 }
 .trade-group h3{margin:0 0 8px;font-size:16px}
 .trade-flips{border-top:3px solid var(--accent)}
-.trade-table td{vertical-align:middle}
+.trade-list{list-style:none;margin:0;padding:0}
+.trade-report{padding:12px 0;border-bottom:1px solid var(--line)}
+.trade-report .item-label{justify-self:start}
+.trade-report time{font-size:13px;font-weight:500}
 
 #holdingDestination{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px}.holding-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.holdings-controls{margin:12px 0}

@@ -293,7 +293,7 @@ function renderFlips(){
     heading.append(itemLabel(flip),remove);row.append(heading);
     row.insertAdjacentHTML('beforeend',`<div class="fields flip-fields">
       <label class="flip-quantity">Quantity<input type="number" min="0" step="1" value="${flip.quantity}"></label>
-      <dl class="flip-quotes">
+      <dl class="quote-details">
         <div><dt class="muted">Latest instant sell</dt><dd data-trade-side="Instant sell"></dd></div>
         <div><dt class="muted">Latest instant buy</dt><dd data-trade-side="Instant buy"></dd></div>
       </dl>
@@ -324,10 +324,19 @@ function renderTradeGroup(group,items,empty){
     .filter(trade=>trade.unit>=1000).sort((a,b)=>b.time-a.time);
   $(group+'TradeStatus').textContent=!items.length?empty:reports.length?'':'No saved trades at 1,000 GP or more per item.';
   $(group+'TradeStatus').hidden=reports.length>0;
-  $(group+'TradeTable').hidden=!reports.length;
+  box.hidden=!reports.length;
   for(const report of reports){
-    const row=document.createElement('tr'),item=document.createElement('td');item.append(itemLabel(names.get(report.id)));row.append(item);
-    for(const text of [report.side,report.unit.toLocaleString('en-US')+' GP',new Date(report.time*1000).toLocaleString()]){const cell=document.createElement('td');cell.textContent=text;row.append(cell);}
+    const row=document.createElement('li'),date=new Date(report.time*1000);
+    row.className='trade-report';
+    row.append(itemLabel(names.get(report.id)));
+    row.insertAdjacentHTML('beforeend',`<dl class="quote-details">
+      <div><dt class="muted"></dt><dd></dd></div>
+      <div><dt class="muted">Reported time</dt><dd><time></time></dd></div>
+    </dl>`);
+    row.querySelector('dt').textContent=report.side;
+    row.querySelector('dd').textContent=report.unit.toLocaleString('en-US')+' GP';
+    const time=row.querySelector('time');
+    time.dateTime=date.toISOString();time.textContent=date.toLocaleString();
     box.append(row);
   }
 }
