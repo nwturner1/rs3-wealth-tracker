@@ -76,9 +76,11 @@
   <p id="autoBackupStatus" class="muted" role="status"></p>
 </div>
 </div>
-<label>Restore backup (replaces this device’s portfolio)<input id="import" type="file" accept="application/json,.json"></label>
+<p id="restoreBackupLabel" class="muted">Restore backup (replaces this device’s portfolio)</p>
+<button id="pickBackup" type="button" aria-describedby="restoreBackupLabel" hidden>Choose file</button>
+<input id="import" type="file" accept="application/json,.json" aria-labelledby="restoreBackupLabel">
 <details id="backupHelp" hidden><summary>Use OneDrive on Windows and iPhone</summary><p class="muted"><strong>Windows:</strong> Use Enable autosave and choose your synced OneDrive folder. Allow file access again if your browser asks.</p><p class="muted"><strong>iPhone:</strong> Turn on OneDrive under Browse → More → Edit in the Files app. Use the share sheet to save the backup to OneDrive. If OneDrive is unavailable in the share sheet, download a copy and move it to OneDrive in Files.</p></details>
 <p><button id="clearPortfolio" type="button">Clear all items</button></p>
 </article>
 </section>
-<section id="alerts" class="page" hidden><article class="panel"><h2>Background alerts</h2><p>Coming in the Cloudflare Worker setup.</p><p class="muted">This standalone version checks prices while open. It does not run background polling or send notifications.</p><p class="muted">Use History on the published tracker to export your portfolio.</p></article></section></div></main><script type="module" src="./app.js?v=41"></script></body></html>
+<section id="alerts" class="page" hidden><article class="panel"><h2>Background alerts</h2><p>Coming in the Cloudflare Worker setup.</p><p class="muted">This standalone version checks prices while open. It does not run background polling or send notifications.</p><p class="muted">Use History on the published tracker to export your portfolio.</p></article></section></div></main><script type="module" src="./app.js?v=42"></script></body></html>

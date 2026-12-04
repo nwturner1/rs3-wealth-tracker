@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { usesSharedBackup } from '../backup-autosave.js';
+import { backupPickerOptions, pickBackupFile, usesSharedBackup } from '../backup-autosave.js';
 
 test('shared backup writes are enabled only for the published tracker', () => {
   assert.equal(usesSharedBackup(new URL('https://nwturner1.github.io/rs3-wealth-tracker/')), true);
@@ -11,4 +11,24 @@ test('shared backup writes are enabled only for the published tracker', () => {
     'https://example.org/rs3-wealth-tracker/'
   ];
   for (const url of previews) assert.equal(usesSharedBackup(new URL(url)), false, url);
+});
+
+test('Restore shares the backup folder ID and only reads the selected file', async () => {
+  const file = { name: 'rs3-portfolio-backup.json' };
+  const selected = await pickBackupFile(async options => {
+    assert.equal(options, backupPickerOptions);
+    assert.equal(options.id, 'rs3-backup');
+    assert.deepEqual(options.types[0].accept, { 'application/json': ['.json'] });
+    return [{
+      getFile: async () => file,
+      createWritable: () => assert.fail('Restore must only read the backup')
+    }];
+  });
+  assert.equal(selected, file);
+});
+
+test('cancelling file selection leaves the picker error available to the caller', async () => {
+  const cancelled = new DOMException('No file selected', 'AbortError');
+  await assert.rejects(pickBackupFile(async () => { throw cancelled; }), error => error === cancelled);
+  assert.equal(await pickBackupFile(async () => []), null);
 });

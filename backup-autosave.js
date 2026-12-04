@@ -1,6 +1,14 @@
 const fileAccess={mode:'readwrite'};
 const filename='rs3-portfolio-backup.json';
-const fileTypes=[{description:'JSON backup',accept:{'application/json':['.json']}}];
+export const backupPickerOptions={
+  id:'rs3-backup',
+  types:[{description:'JSON backup',accept:{'application/json':['.json']}}]
+};
+
+export async function pickBackupFile(openPicker){
+  const [handle]=await openPicker(backupPickerOptions);
+  return handle?handle.getFile():null;
+}
 
 export function usesSharedBackup(location){
   return location.origin==='https://nwturner1.github.io'&&location.pathname.startsWith('/rs3-wealth-tracker/');
@@ -125,7 +133,7 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
     if(!queued){queued=true;queueMicrotask(flush);}
   }
   choose.onclick=()=>run(async()=>{
-    const handle=previewFile?await previewFile():await window.showSaveFilePicker({id:'rs3-backup',suggestedName:filename,types:fileTypes});
+    const handle=previewFile?await previewFile():await window.showSaveFilePicker({...backupPickerOptions,suggestedName:filename});
     const existing=await read(handle);
     await remember({handle,hash:existing===''?await checksum(existing):null});
     conflict=false;

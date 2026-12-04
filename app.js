@@ -1,4 +1,4 @@
-import { setupBackupAutosave,usesSharedBackup } from './backup-autosave.js?v=41';
+import { backupPickerOptions,pickBackupFile,setupBackupAutosave,usesSharedBackup } from './backup-autosave.js?v=42';
 import {
   INVESTMENTS,buildChartEntries,cachedTrades,hasHolding,holdingPriceUpdates,holdingsValue,isInvested,marketQuoteCounts,
   ownedCategory,portfolioValues,priceFromTrade,readFlips,readPortfolio,recentTrades,reportedTrades,tradingCapital
@@ -429,9 +429,7 @@ async function saveBackup(){
   message.textContent='';
   try{
     if(previewFile||typeof window.showSaveFilePicker==='function'){
-      const handle=previewFile?await previewFile():await window.showSaveFilePicker({
-        id:'rs3-backup',suggestedName:file.name,types:[{description:'JSON backup',accept:{'application/json':['.json']}}]
-      });
+      const handle=previewFile?await previewFile():await window.showSaveFilePicker({...backupPickerOptions,suggestedName:file.name});
       const writable=await handle.createWritable();
       try{
         await writable.write(file);
@@ -517,7 +515,26 @@ async function restore(e){
     if(file)restoreBackup(await file.text());
   }catch(e){status(e.message);}finally{e.target.value='';}
 }
-$('import').onchange=restore;
+const backupInput=$('import'),backupPicker=$('pickBackup');
+backupInput.onchange=restore;
+if(typeof window.showOpenFilePicker==='function'){
+  backupInput.hidden=true;backupPicker.hidden=false;
+  backupPicker.onclick=async()=>{
+    backupPicker.disabled=true;
+    try{
+      const file=await pickBackupFile(options=>window.showOpenFilePicker(options));
+      if(file)restoreBackup(await file.text());
+    }catch(error){
+      if(error.name==='AbortError')return;
+      if(error.name==='SecurityError'||error.name==='NotAllowedError'){
+        backupPicker.hidden=true;backupInput.hidden=false;backupInput.focus();
+        status('Choose a backup using the file input.');
+      }else status(error.message);
+    }finally{
+      backupPicker.disabled=false;
+    }
+  };
+}
 $('clearPortfolio').onclick=()=>{
   const backupWarning=isPublishedTracker?' A linked autosave backup may also be updated.'
     : $('stopAutoBackup').hidden?'':' The test backup may also be updated.';
