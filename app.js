@@ -375,7 +375,7 @@ function interact(el,i){
   });
   el.addEventListener('blur',()=>{if(selected<0)highlight(-1);});
 }
-function render(){const t=total(),vs=values(),svg=$('pie'),legend=$('legend'),ns='http://www.w3.org/2000/svg';svg.replaceChildren();legend.replaceChildren();let a=-Math.PI/2;const point=(r,x)=>[170+r*Math.cos(x),170+r*Math.sin(x)].join(' ');vs.forEach((v,i)=>{const sweep=t?v/t*Math.PI*2:0;if(sweep>0){const p=document.createElementNS(ns,'path'),gap=Math.min(.009,sweep/4),x=a+gap,y=a+sweep-gap,l=y-x>Math.PI?1:0;p.setAttribute('d',`M ${point(150,x)} A 150 150 0 ${l} 1 ${point(150,y)} L ${point(87,y)} A 87 87 0 ${l} 0 ${point(87,x)} Z`);p.setAttribute('fill',colors[i]);p.setAttribute('class','slice');p.setAttribute('aria-label',`${cats[i]} ${gp(v)} GP ${pct(v,t).toFixed(1)}%`);interact(p,i);svg.append(p);}a+=sweep;const row=document.createElement('div');row.className='row';row.innerHTML=`<span class="dot" style="background:${colors[i]}"></span><span>${cats[i]}</span><span class="amount">${gp(v)}</span><span class="pct">${pct(v,t).toFixed(1)}%</span>`;interact(row,i);legend.append(row);});selected=-1;highlight(-1);const stats=[['Total wealth',t],['Collectibles',vs[0]+vs[1]+vs[2]+vs[6]],['Cash & trading',vs[3]+vs[5]],['Investments',vs[INVESTMENTS]]];$('metrics').innerHTML=stats.map(([n,v])=>`<div class="metric"><small>${n}</small><strong>${gp(v)}</strong><small>${pct(v,t).toFixed(1)}% of wealth</small></div>`).join('');renderHistory();}
+function render(){const t=total(),vs=values(),svg=$('pie'),legend=$('legend'),ns='http://www.w3.org/2000/svg';svg.replaceChildren();legend.replaceChildren();let a=-Math.PI/2;const point=(r,x)=>[170+r*Math.cos(x),170+r*Math.sin(x)].join(' ');vs.forEach((v,i)=>{const sweep=t?v/t*Math.PI*2:0;if(sweep>0){const p=document.createElementNS(ns,'path'),gap=Math.min(.009,sweep/4),x=a+gap,y=a+sweep-gap,l=y-x>Math.PI?1:0;p.setAttribute('d',`M ${point(150,x)} A 150 150 0 ${l} 1 ${point(150,y)} L ${point(87,y)} A 87 87 0 ${l} 0 ${point(87,x)} Z`);p.setAttribute('fill',colors[i]);p.setAttribute('class','slice');p.setAttribute('aria-label',`${cats[i]} ${gp(v)} GP ${pct(v,t).toFixed(1)}%`);interact(p,i);svg.append(p);}a+=sweep;const row=document.createElement('div');row.className='row';row.innerHTML=`<span class="dot" style="background:${colors[i]}"></span><span>${cats[i]}</span><span class="amount">${gp(v)}</span><span class="pct">${pct(v,t).toFixed(1)}%</span>`;interact(row,i);legend.append(row);});selected=-1;highlight(-1);$('tradingCapital').textContent=gp(vs[TRADING_CAPITAL])+' GP';const stats=[['Total wealth',t],['Collectibles',vs[0]+vs[1]+vs[2]+vs[6]],['Cash & trading',vs[3]+vs[TRADING_CAPITAL]],['Investments',vs[INVESTMENTS]]];$('metrics').innerHTML=stats.map(([n,v])=>`<div class="metric"><small>${n}</small><strong>${gp(v)}</strong><small>${pct(v,t).toFixed(1)}% of wealth</small></div>`).join('');renderHistory();}
 function editorPriceDetail(holding){
   if(holding.tradeTime)return new Date(holding.tradeTime*1000).toLocaleString()+' · '+(holding.method||'Market quote');
   return holding.automatic&&holding.unit===0?'Waiting for a Wiki trade price':'Saved estimate / manual price';
@@ -519,19 +519,32 @@ $('undoFlipRemove').onclick=()=>{
 $('undoRemove').onclick=()=>{
   try{if(!removed)return;if(hasHolding(holdings,removed.item.id,isInvested(removed.item)))throw Error('This item is already tracked in that section');holdings=editedHoldings();if(!Number.isSafeInteger(total()+removed.item.unit*removed.item.quantity))throw Error('Total too large');holdings.splice(removed.index,0,removed.item);savePortfolio();renderEditor();searchItems('holdings');removed=null;$('undoRemove').hidden=true;status('Item restored');}catch(e){status(e.message);}
 };
-const tabs=[...document.querySelectorAll('nav button[data-page]')];
-function showPage(tab){
-  tabs.forEach(button=>button.classList.toggle('selected',button===tab));
-  document.querySelectorAll('.page').forEach(page=>page.hidden=page.id!==tab.dataset.page);
+const tabs=document.querySelectorAll('#app button[data-page]');
+const pages=[...document.querySelectorAll('#app .page')];
+const isTradingPage=page=>page==='flipping'||page==='trades';
+let tradingPage=sessionStorage.getItem('rs3-trading-page')==='trades'?'trades':'flipping';
+function showPage(page){
+  const trading=isTradingPage(page);
+  if(trading)tradingPage=page;
+  $('trading').hidden=!trading;
+  for(const button of tabs){
+    const active=button.dataset.page===page||(trading&&button.dataset.page==='trading');
+    button.classList.toggle('selected',active);
+    if(button.hasAttribute('aria-pressed'))button.setAttribute('aria-pressed',String(active));
+    else if(active)button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  }
+  pages.forEach(section=>section.hidden=section.id!==page);
 }
 const savedPage=sessionStorage.getItem('rs3-current-page');
-const savedTab=tabs.find(tab=>tab.dataset.page===savedPage);
-if(savedTab)showPage(savedTab);
+showPage(pages.some(section=>section.id===savedPage)?savedPage:'dashboard');
 tabs.forEach(tab=>tab.onclick=()=>{
-  const page=tab.dataset.page;
-  showPage(tab);
+  const page=tab.dataset.page==='trading'?tradingPage:tab.dataset.page;
+  showPage(page);
   sessionStorage.setItem('rs3-current-page',page);
+  if(isTradingPage(page))sessionStorage.setItem('rs3-trading-page',page);
   if(page==='holdings')renderEditor();
+  window.scrollTo(0,0);
 });
 $('refresh').onclick=refresh;
 $('pie').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')highlight(selected);});
