@@ -519,7 +519,20 @@ $('undoFlipRemove').onclick=()=>{
 $('undoRemove').onclick=()=>{
   try{if(!removed)return;if(hasHolding(holdings,removed.item.id,isInvested(removed.item)))throw Error('This item is already tracked in that section');holdings=editedHoldings();if(!Number.isSafeInteger(total()+removed.item.unit*removed.item.quantity))throw Error('Total too large');holdings.splice(removed.index,0,removed.item);savePortfolio();renderEditor();searchItems('holdings');removed=null;$('undoRemove').hidden=true;status('Item restored');}catch(e){status(e.message);}
 };
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('selected',x===b));document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==b.dataset.page);if(b.dataset.page==='holdings')renderEditor();});
+const tabs=[...document.querySelectorAll('nav button[data-page]')];
+function showPage(tab){
+  tabs.forEach(button=>button.classList.toggle('selected',button===tab));
+  document.querySelectorAll('.page').forEach(page=>page.hidden=page.id!==tab.dataset.page);
+}
+const savedPage=sessionStorage.getItem('rs3-current-page');
+const savedTab=tabs.find(tab=>tab.dataset.page===savedPage);
+if(savedTab)showPage(savedTab);
+tabs.forEach(tab=>tab.onclick=()=>{
+  const page=tab.dataset.page;
+  showPage(tab);
+  sessionStorage.setItem('rs3-current-page',page);
+  if(page==='holdings')renderEditor();
+});
 $('refresh').onclick=refresh;
 $('pie').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')highlight(selected);});
 $('pie').addEventListener('pointermove',e=>{if(!e.target.classList.contains('slice')&&e.pointerType==='mouse')highlight(selected);});
