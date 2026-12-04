@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { backupPickerOptions, pickBackupFile, usesSharedBackup } from '../backup-autosave.js';
+import { backupPickerOptions, backupPortfolios, pickBackupFile, usesSharedBackup } from '../backup-autosave.js';
 
 test('shared backup writes are enabled only for the published tracker', () => {
   assert.equal(usesSharedBackup(new URL('https://nwturner1.github.io/rs3-wealth-tracker/')), true);
@@ -31,4 +31,14 @@ test('cancelling file selection leaves the picker error available to the caller'
   const cancelled = new DOMException('No file selected', 'AbortError');
   await assert.rejects(pickBackupFile(async () => { throw cancelled; }), error => error === cancelled);
   assert.equal(await pickBackupFile(async () => []), null);
+});
+
+test('a backup can contain both games and legacy unmarked portfolios restore into RS3', () => {
+  const rs3 = { holdings: [], history: [] };
+  const osrs = { holdings: [{ id: 4151 }], history: [] };
+  assert.deepEqual(backupPortfolios({ portfolios: { rs3, osrs } }), { rs3, osrs });
+  assert.deepEqual(backupPortfolios(rs3), { rs3 });
+  assert.deepEqual(backupPortfolios({ portfolios: { rs3: null, osrs } }), { osrs });
+  assert.throws(() => backupPortfolios({ portfolios: { rs3, osrs: {} } }), /Invalid portfolio/);
+  assert.throws(() => backupPortfolios({ portfolios: { invalid: rs3 } }), /Unrecognized game/);
 });

@@ -1,5 +1,10 @@
 const TRADING_CAPITAL=5,OTHER_HOLDINGS=7;
 export const INVESTMENTS=4;
+const games={
+  rs3:{id:'rs3',name:'RuneScape 3',tag:'RS3',market:'rs',iconMarket:'rs',wiki:'runescape.wiki'},
+  osrs:{id:'osrs',name:'Old School RuneScape',tag:'OSRS',market:'osrs',iconMarket:'oldschool',wiki:'oldschool.runescape.wiki'}
+};
+export const trackerGame=id=>id==='osrs'?games.osrs:games.rs3;
 const MAX_QUOTE_AGE=7*86400;
 const holdingColors=['#16803d','#ef4444','#8b5cf6','#be185d','#0f766e'];
 const chartGroups=[
@@ -25,17 +30,20 @@ const template=[
 
 export const isInvested=holding=>holding.category===INVESTMENTS;
 export const hasHolding=(items,id,invested)=>items.some(item=>item.id===id&&isInvested(item)===invested);
-export function ownedCategory(id){return template.find(item=>item.id===id)?.category??OTHER_HOLDINGS;}
+export function ownedCategory(id,game='rs3'){
+  if(id===995)return 3;
+  return game==='rs3'?(template.find(item=>item.id===id)?.category??OTHER_HOLDINGS):OTHER_HOLDINGS;
+}
 export const holdingsValue=items=>items.reduce((sum,item)=>sum+item.unit*item.quantity,0);
 
-function holdingGroup(item){
+function holdingGroup(item,game){
   if(isInvested(item))return 'investments';
-  if(item.id===995||item.id===12183)return 'cash';
+  if(item.id===995||(game==='rs3'&&item.id===12183))return 'cash';
   return 'owned';
 }
-export function portfolioValues(holdings,trading){
+export function portfolioValues(holdings,trading,game='rs3'){
   const values={owned:0,cash:0,investments:0,trading};
-  for(const item of holdings)values[holdingGroup(item)]+=item.unit*item.quantity;
+  for(const item of holdings)values[holdingGroup(item,game)]+=item.unit*item.quantity;
   return {...values,total:values.owned+values.cash+values.investments+values.trading};
 }
 
@@ -87,9 +95,9 @@ export function recentTrades(ids,market){
     .filter(trade=>trade.unit>=1000).sort((a,b)=>b.time-a.time);
 }
 
-export function buildChartEntries(holdings,values,limit){
+export function buildChartEntries(holdings,values,limit,game='rs3'){
   const positions=holdings
-    .map(item=>({label:item.name,group:holdingGroup(item),value:item.unit*item.quantity}))
+    .map(item=>({label:item.name,group:holdingGroup(item,game),value:item.unit*item.quantity}))
     .filter(item=>item.value>0)
     .sort((a,b)=>b.value-a.value);
   const owned=positions.filter(item=>item.group==='owned');
@@ -97,15 +105,15 @@ export function buildChartEntries(holdings,values,limit){
     ...item,color:holdingColors[i]??`hsl(${i*137.508%360}, 62%, 46%)`
   }));
   for(const {group,label,color} of chartGroups){
-    entries.push({label,value:values[group],color,
-      details:positions.filter(item=>item.group===group).slice(0,5)});
+    entries.push({label:group==='cash'&&game==='osrs'?'Cash':label,value:values[group],color,
+      details:positions.filter(item=>item.group===group).slice(0,limit)});
   }
   const other=owned.slice(limit).reduce((sum,item)=>sum+item.value,0);
   entries.push({label:'Other holdings',value:other,color:'#a16207'});
   return entries.filter(entry=>entry.value>0).sort((a,b)=>b.value-a.value);
 }
 
-export function readPortfolio(items,oldBalances=[],savedInvestmentGP=0){
+export function readPortfolio(items,oldBalances=[],savedInvestmentGP=0,game='rs3'){
   if(!Array.isArray(items)||!Array.isArray(oldBalances)||!Number.isSafeInteger(savedInvestmentGP)||savedInvestmentGP<0)throw Error('Invalid backup');
   const result=[],manual=[];
   let manualInvestmentGP=0;
@@ -114,9 +122,10 @@ export function readPortfolio(items,oldBalances=[],savedInvestmentGP=0){
     const category=Number.isInteger(v.category)&&v.category>=0&&v.category<=OTHER_HOLDINGS?v.category:OTHER_HOLDINGS;
     if(v.name==='Investments'&&!v.id){manualInvestmentGP+=v.unit*v.quantity;continue;}
     if(v.name==='GE trading capital'&&!v.id){manual.push({name:v.name,category:TRADING_CAPITAL,unit:v.unit,quantity:v.quantity});continue;}
-    const original=template.find(h=>h.name===v.name),cash=['Banked cash','Coin pouch'].includes(v.name),id=cash?995:v.id??original?.id;
+    const original=game==='rs3'?template.find(h=>h.name===v.name):null;
+    const cash=['Banked cash','Coin pouch'].includes(v.name),id=cash?995:v.id??original?.id;
     if(!Number.isSafeInteger(id)||id<=0)throw Error('Each tracked item needs a RuneScape item ID');
-    const item={name:cash?'Coins':v.name,id,category:category===TRADING_CAPITAL?ownedCategory(id):category,unit:cash?1:v.unit,quantity:cash?v.unit*v.quantity:v.quantity,automatic:id!==995&&!!v.automatic};
+    const item={name:cash?'Coins':v.name,id,category:category===TRADING_CAPITAL?ownedCategory(id,game):category,unit:cash?1:v.unit,quantity:cash?v.unit*v.quantity:v.quantity,automatic:id!==995&&!!v.automatic};
     if(isInvested(item)&&Number.isInteger(v.ownedCategory)&&v.ownedCategory>=0&&v.ownedCategory<=OTHER_HOLDINGS&&v.ownedCategory!==INVESTMENTS&&v.ownedCategory!==TRADING_CAPITAL)item.ownedCategory=v.ownedCategory;
     if(Number.isFinite(v.tradeTime)){item.tradeTime=v.tradeTime;item.method=typeof v.method==='string'?v.method:'';}
     if(id===995){item.name='Coins';item.quantity=item.unit*item.quantity;item.unit=1;const existing=result.find(h=>h.id===995&&isInvested(h)===isInvested(item));if(existing){existing.quantity+=item.quantity;continue;}}

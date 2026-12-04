@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   INVESTMENTS, buildChartEntries, cachedTrades, holdingPriceUpdates, marketQuoteCounts,
-  portfolioValues, readFlips, readPortfolio, recentTrades, reportedTrades, tradingCapital
+  portfolioValues, readFlips, readPortfolio, recentTrades, reportedTrades, trackerGame, tradingCapital
 } from '../portfolio.js';
 
 const now = 1_800_000_000;
@@ -10,6 +11,29 @@ const stale = now - 8 * 86400;
 const holding = (id, name, unit, quantity, category = 7, automatic = false) =>
   ({ id, name, unit, quantity, category, automatic });
 const trade = (unit, time, side = 'Instant buy') => ({ unit, time, side });
+
+test('Old School uses its own market and a populated example portfolio', () => {
+  const osrs = trackerGame('osrs');
+  assert.equal(osrs.market, 'osrs');
+  assert.equal(trackerGame('rs3').market, 'rs');
+  assert.equal(trackerGame('unknown').id, 'rs3');
+  const example = JSON.parse(readFileSync(new URL('../example-portfolio.json', import.meta.url), 'utf8'));
+  const sample = example.portfolios.osrs;
+  assert(portfolioValues(readPortfolio(example.portfolios.rs3.holdings).holdings, 0).total > 0);
+  const loaded = readPortfolio(sample.holdings, [], 0, osrs.id);
+  assert(portfolioValues(loaded.holdings, 0, osrs.id).total > 0);
+  assert(readFlips(sample.flips).length > 0);
+});
+
+test('Old School does not apply RS3 spirit shard handling to the same numeric item ID', () => {
+  const holdings = [holding(12183, 'An item', 25, 200), holding(995, 'Coins', 1, 1000)];
+  const rs3 = portfolioValues(holdings, 0, 'rs3');
+  const osrs = portfolioValues(holdings, 0, 'osrs');
+  assert.equal(rs3.cash, 6000);
+  assert.equal(osrs.cash, 1000);
+  assert.equal(osrs.owned, 5000);
+  assert.equal(buildChartEntries(holdings, osrs, 5, 'osrs').find(entry => entry.label === 'Cash').value, 1000);
+});
 
 test('Owned items includes legacy collectibles, other rares, and ordinary holdings', () => {
   const holdings = [
@@ -53,6 +77,20 @@ test('the chart limits individual holdings and preserves the full group totals',
   assert.equal(entries.reduce((sum, entry) => sum + entry.value, 0), values.total);
   assert.equal(buildChartEntries(holdings, values, 0).find(entry => entry.label === 'Other holdings').value, 7800);
   assert.deepEqual(buildChartEntries([], portfolioValues([], 0), 5), []);
+});
+
+test('a large chart limit shows holdings beyond ten, including details under Investments', () => {
+  const owned = Array.from({ length: 5 }, (_, i) => holding(i + 1, `Owned item ${i + 1}`, 1000 + i, 1));
+  const invested = Array.from({ length: 12 }, (_, i) => holding(i + 20, `Invested item ${i + 1}`, 2000 + i, 1, INVESTMENTS));
+  const holdings = [...owned, ...invested];
+  const values = portfolioValues(holdings, 0);
+  const entries = buildChartEntries(holdings, values, 100);
+  const investmentGroup = entries.find(entry => entry.label === 'Investments');
+  assert.equal(entries.filter(entry => entry.group === 'owned').length, 5);
+  assert.deepEqual(investmentGroup.details.map(item => item.label), invested.map(item => item.name).reverse());
+  assert.equal(investmentGroup.value, values.investments);
+  assert.equal(entries.reduce((sum, entry) => sum + entry.value, 0), values.total);
+  assert.equal(buildChartEntries(holdings, values, 3).find(entry => entry.label === 'Investments').details.length, 3);
 });
 
 test('Wiki trades use the newest timestamp and discard invalid quotes', () => {

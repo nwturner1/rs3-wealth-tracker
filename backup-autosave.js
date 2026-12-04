@@ -5,6 +5,21 @@ export const backupPickerOptions={
   types:[{description:'JSON backup',accept:{'application/json':['.json']}}]
 };
 
+export function backupPortfolios(backup){
+  if(!backup||typeof backup!=='object'||Array.isArray(backup))throw Error('Invalid backup');
+  const source=Object.hasOwn(backup,'portfolios')?backup.portfolios:{[backup.game??'rs3']:backup};
+  if(!source||typeof source!=='object'||Array.isArray(source))throw Error('Invalid backup');
+  const portfolios={};
+  for(const [id,portfolio] of Object.entries(source)){
+    if(id!=='rs3'&&id!=='osrs')throw Error('Unrecognized game in backup');
+    if(portfolio===null)continue;
+    if(!Array.isArray(portfolio?.holdings))throw Error('Invalid portfolio in backup');
+    portfolios[id]=portfolio;
+  }
+  if(!Object.keys(portfolios).length)throw Error('No portfolios in backup');
+  return portfolios;
+}
+
 export async function pickBackupFile(openPicker){
   const [handle]=await openPicker(backupPickerOptions);
   return handle?handle.getFile():null;

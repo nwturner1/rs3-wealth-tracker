@@ -1,21 +1,32 @@
-import { backupPickerOptions,pickBackupFile,setupBackupAutosave,usesSharedBackup } from './backup-autosave.js?v=42';
+import { backupPickerOptions,backupPortfolios,pickBackupFile,setupBackupAutosave,usesSharedBackup } from './backup-autosave.js?v=44';
 import {
   INVESTMENTS,buildChartEntries,cachedTrades,hasHolding,holdingPriceUpdates,holdingsValue,isInvested,marketQuoteCounts,
-  ownedCategory,portfolioValues,priceFromTrade,readFlips,readPortfolio,recentTrades,reportedTrades,tradingCapital
-} from './portfolio.js?v=41';
+  ownedCategory,portfolioValues,priceFromTrade,readFlips,readPortfolio,recentTrades,reportedTrades,trackerGame,tradingCapital
+} from './portfolio.js?v=44';
 
 const $=id=>document.getElementById(id);
 const addToInvestments=()=>($('holdingDestination')?.value??'invested')==='invested';
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
-let holdings=load('rs3-holdings',[]),balances=load('rs3-balances',[]),history=load('rs3-history',[]),prefs=load('rs3-prefs',{percent:1,minimum:100,ids:[1044,1057,1050]}),selected=-1,busy=false,market=load('rs3-market',null);let lastX=null,lastY=null;
+const game=trackerGame(new URLSearchParams(location.search).get('game')??load('rs3-game','rs3'));
+const gameKey=(key,id=game.id)=>id+'-'+key;
+const portfolioKeys={holdings:'holdings',flips:'flips',balances:'balances',legacyInvestmentGP:'legacy-investment-gp',history:'history',prefs:'prefs'};
+const portfolioDefaults={holdings:[],flips:[],balances:[],legacyInvestmentGP:0,history:[],prefs:{percent:1,minimum:100,ids:[1044,1057,1050]}};
+function savedPortfolio(id){
+  if(localStorage.getItem(gameKey('holdings',id))===null)return null;
+  return Object.fromEntries(Object.entries(portfolioKeys).map(([field,key])=>[field,load(gameKey(key,id),portfolioDefaults[field])]));
+}
+function storePortfolio(portfolio,id){
+  for(const [field,key] of Object.entries(portfolioKeys))save(gameKey(key,id),portfolio[field]);
+}
+const initialPortfolio=savedPortfolio(game.id);
+let {holdings,flips,balances,legacyInvestmentGP,history,prefs}=initialPortfolio??portfolioDefaults;
+let selected=-1,busy=false,market=load(gameKey('market'),null),lastX=null,lastY=null;
 let chartEntries=[];
 let failedRefreshAt=null;
 const savedChartHoldingLimit=load('rs3-chart-holding-limit',null);
 let chartHoldingLimit=Number.isSafeInteger(savedChartHoldingLimit)&&savedChartHoldingLimit>=0?savedChartHoldingLimit:5;
-let catalog=load('rs3-item-catalog',null),catalogRequest=null,removed=null;
-let flips=load('rs3-flips',[]),removedFlip=null;
-let legacyInvestmentGP=load('rs3-legacy-investment-gp',0);
-let usingExample=localStorage.getItem('rs3-holdings')===null;
+let catalog=load(gameKey('item-catalog'),null),catalogRequest=null,removed=null;
+let removedFlip=null,usingExample=!initialPortfolio;
 const gp=v=>Math.abs(v)>=1e9?(v/1e9).toFixed(2)+'B':Math.abs(v)>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v).toLocaleString('en-US');
 const total=(items=holdings,positions=flips)=>holdingsValue(items)+tradingCapital(positions,market);
 const pct=(v,t)=>t?100*v/t:0;
@@ -28,7 +39,7 @@ function snapshot(){
   if(holdings.length||flips.length||history.length){
     const d=new Date(),key=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
     history=history.filter(x=>x.date!==key).concat({date:key,value:total()}).slice(-730);
-    save('rs3-history',history);
+    save(gameKey('history'),history);
   }
   queueBackup();
 }
@@ -46,7 +57,7 @@ function renderMarketSummary(){
   line.hidden=false;
 }
 function applyMarket(m,updates){
-  save('rs3-market',m);
+  save(gameKey('market'),m);
   market=m;
   for(const [index,holding] of holdings.entries()){
     const quote=updates[index];
@@ -55,12 +66,12 @@ function applyMarket(m,updates){
     holding.unit=quote.unit;holding.tradeTime=quote.time;holding.method=quote.method;
     updateEditorPrice(index,previousUnit,holding);
   }
-  if(!usingExample)save('rs3-holdings',holdings);
+  if(!usingExample)save(gameKey('holdings'),holdings);
   snapshot();render();
 }
 const normalize=s=>String(s).toLowerCase().replace(/3rd/g,'third').replace(/[^a-z0-9]/g,'');
 const tradeTimeFormat=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
-async function wiki(path){const r=await fetch('https://prices.runescape.wiki/api/v2/rs'+path,{headers:{Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Wiki HTTP '+r.status);return r.json();}
+async function wiki(path){const r=await fetch('https://prices.runescape.wiki/api/v2/'+game.market+path,{headers:{Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Wiki HTTP '+r.status);return r.json();}
 async function refresh(){
   if(busy)return;
   if(!holdings.length&&!flips.length){renderTrades();status('Add an item under Holdings or Flipping to check prices');return;}
@@ -101,7 +112,7 @@ async function itemCatalog(){
       const items=await wiki('/mapping');
       if(!Array.isArray(items))throw Error('Unexpected item catalog');
       catalog={at:Date.now(),items:[{id:995,name:'Coins'},...items.filter(x=>Number.isSafeInteger(x.id)&&x.id>0&&x.id!==995&&typeof x.name==='string').map(({id,name})=>({id,name}))]};
-      save('rs3-item-catalog',catalog);return catalog.items;
+      save(gameKey('item-catalog'),catalog);return catalog.items;
     }catch(e){if(catalog?.items?.length)return catalog.items;throw e;}
     finally{catalogRequest=null;}
   })();
@@ -143,14 +154,14 @@ function itemLabel(item){
   const label=document.createElement(tradeable?'a':'span'),icon=document.createElement('span'),image=document.createElement('img'),name=document.createElement('span');
   label.className='item-label';
   if(tradeable){
-    label.href='https://prices.runescape.wiki/rs/item/'+item.id;
+    label.href='https://prices.runescape.wiki/'+game.market+'/item/'+item.id;
     label.target='_blank';label.rel='noopener noreferrer';
   }
   icon.className='item-icon';icon.setAttribute('aria-hidden','true');
   image.alt='';image.width=28;image.height=28;image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';
   image.onload=()=>icon.classList.add('loaded');
   image.onerror=()=>image.remove();
-  image.src='https://secure.runescape.com/m=itemdb_rs/obj_sprite.gif?id='+item.id;
+  image.src='https://secure.runescape.com/m=itemdb_'+game.iconMarket+'/obj_sprite.gif?id='+item.id;
   name.textContent=item.name;icon.append(image);label.append(icon,name);
   return label;
 }
@@ -164,10 +175,10 @@ function editedHoldings(){
   return copy;
 }
 function savePortfolioData(){
-  save('rs3-legacy-investment-gp',legacyInvestmentGP);
-  save('rs3-holdings',holdings);save('rs3-balances',balances);
+  save(gameKey('legacy-investment-gp'),legacyInvestmentGP);
+  save(gameKey('holdings'),holdings);save(gameKey('balances'),balances);
   if(usingExample){
-    save('rs3-flips',flips);save('rs3-history',history);
+    save(gameKey('flips'),flips);save(gameKey('history'),history);save(gameKey('prefs'),prefs);
     usingExample=false;$('exampleNotice').hidden=true;
   }
 }
@@ -179,7 +190,7 @@ function addItem(item,invested){
     const automatic=item.id!==995;
     const trade=automatic?cachedTrades(item.id,market)[0]:null;
     const q=priceFromTrade(trade);
-    const holding={id:item.id,name:item.name,category:invested?INVESTMENTS:ownedCategory(item.id),quantity:1,unit:automatic?(q?.unit??0):1,automatic};
+    const holding={id:item.id,name:item.name,category:invested?INVESTMENTS:ownedCategory(item.id,game.id),quantity:1,unit:automatic?(q?.unit??0):1,automatic};
     if(!Number.isSafeInteger(total()+holding.unit))throw Error('Total too large');
     if(q){holding.tradeTime=q.time;holding.method=q.method;}
     holdings.push(holding);
@@ -197,7 +208,7 @@ function moveHolding(index){
     if(invested){
       item.ownedCategory=item.category;item.category=INVESTMENTS;
     }else{
-      item.category=item.ownedCategory??ownedCategory(item.id);delete item.ownedCategory;
+      item.category=item.ownedCategory??ownedCategory(item.id,game.id);delete item.ownedCategory;
     }
     holdings=copy;savePortfolio();renderEditor();searchItems('holdings');
     status(item.name+' moved to '+destination);
@@ -217,7 +228,7 @@ function saveFlips(positions){
   if(!Number.isSafeInteger(total(holdings,positions)))throw Error('Total too large');
   flips=positions;
   if(usingExample)savePortfolioData();
-  save('rs3-flips',flips);
+  save(gameKey('flips'),flips);
   snapshot();render();renderTrades();renderMarketSummary();
 }
 function addFlip(item){
@@ -330,9 +341,9 @@ function interact(el,i){
   el.addEventListener('blur',()=>{if(selected<0)highlight(-1);});
 }
 function render(){
-  const values=portfolioValues(holdings,tradingCapital(flips,market)),t=values.total;
+  const values=portfolioValues(holdings,tradingCapital(flips,market),game.id),t=values.total;
   const svg=$('pie'),legend=$('legend'),ns='http://www.w3.org/2000/svg';
-  chartEntries=buildChartEntries(holdings,values,chartHoldingLimit);
+  chartEntries=buildChartEntries(holdings,values,chartHoldingLimit,game.id);
   svg.replaceChildren();legend.replaceChildren();
   let angle=-Math.PI/2;
   const point=(r,x)=>[170+r*Math.cos(x),170+r*Math.sin(x)].join(' ');
@@ -407,14 +418,20 @@ function renderEditor(){
 }
 function renderHistory(){const s=$('historyChart'),ns='http://www.w3.org/2000/svg';s.replaceChildren();const rows=$('historyRows');rows.replaceChildren();if(!history.length)return;const vs=history.map(x=>x.value),min=Math.min(...vs),max=Math.max(...vs),span=max-min||Math.max(max*.01,1),coords=vs.map((v,i)=>[history.length===1?160:16+i/(history.length-1)*288,140-(v-min)/span*120]);const p=document.createElementNS(ns,'polyline');p.setAttribute('points',coords.map(x=>x.join(',')).join(' '));p.setAttribute('fill','none');p.setAttribute('stroke','#16803d');p.setAttribute('stroke-width','3');s.append(p);const c=document.createElementNS(ns,'circle');c.setAttribute('cx',coords.at(-1)[0]);c.setAttribute('cy',coords.at(-1)[1]);c.setAttribute('r',4);c.setAttribute('fill','#16803d');s.append(c);history.slice(-10).reverse().forEach(h=>{const row=document.createElement('div');row.className='hist';const d=document.createElement('span'),v=document.createElement('strong');d.textContent=h.date;v.textContent=gp(h.value)+' GP';row.append(d,v);rows.append(row);});}
 $('saveHoldings').onclick=()=>{try{holdings=editedHoldings();savePortfolio();status('Holdings saved locally. Automatic prices update on refresh.')}catch(e){status(e.message)}};
-const backupText=()=>JSON.stringify({holdings,flips,balances,legacyInvestmentGP,history,prefs},null,2);
-const backupFile=()=>new File([backupText()],'rs3-portfolio-backup.json',{type:'application/json'});
+const currentPortfolio=()=>({holdings,flips,balances,legacyInvestmentGP,history,prefs});
+const savedPortfolios=()=>({rs3:savedPortfolio('rs3'),osrs:savedPortfolio('osrs')});
+function backupFile(portfolios={...savedPortfolios(),[game.id]:currentPortfolio()}){
+  return new File([JSON.stringify({portfolios},null,2)],'rs3-portfolio-backup.json',{type:'application/json'});
+}
 const isPublishedTracker=usesSharedBackup(location);
 const previewFile=!isPublishedTracker&&typeof navigator.storage?.getDirectory==='function'
   ? async(create=true)=>(await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json',{create})
   : null;
 const queueBackup=isPublishedTracker||previewFile
-  ? setupBackupAutosave({serialize:()=>usingExample||$('app').hidden?null:backupText(),restore:restoreBackup,previewFile})
+  ? setupBackupAutosave({serialize:()=>{
+    const portfolios=savedPortfolios();
+    return portfolios.rs3||portfolios.osrs?JSON.stringify({portfolios},null,2):null;
+  },restore:restoreBackup,previewFile})
   : ()=>{};
 function downloadBackup(file){
   const url=URL.createObjectURL(file),link=document.createElement('a');
@@ -424,12 +441,21 @@ function downloadBackup(file){
   $('backupStatus').textContent='Download started. Move the file to OneDrive to update your shared backup.';
 }
 async function saveBackup(){
-  const file=backupFile(),message=$('backupStatus');
+  let file=backupFile();
+  const message=$('backupStatus');
   $('export').disabled=true;
   message.textContent='';
   try{
     if(previewFile||typeof window.showSaveFilePicker==='function'){
       const handle=previewFile?await previewFile():await window.showSaveFilePicker({...backupPickerOptions,suggestedName:file.name});
+      const local=backupPortfolios(JSON.parse(await file.text()));
+      const other=game.id==='rs3'?'osrs':'rs3';
+      if(!local[other]){
+        const existing=await handle.getFile();
+        let saved;
+        if(existing.size){try{saved=backupPortfolios(JSON.parse(await existing.text()));}catch{}}
+        if(saved?.[other])file=backupFile({...savedPortfolios(),...saved,...local});
+      }
       const writable=await handle.createWritable();
       try{
         await writable.write(file);
@@ -481,26 +507,40 @@ if(isPublishedTracker){
     };
   }else $('localBackupNotice').textContent='This browser can restore a JSON backup. Test saving requires browser storage.';
 }
-function replacePortfolio(x){
-  const restored=readPortfolio(x.holdings,x.balances??[],x.legacyInvestmentGP??0);
+function validatePortfolio(x,id){
+  const restored=readPortfolio(x.holdings,x.balances??[],x.legacyInvestmentGP??0,id);
   const restoredFlips=readFlips(x.flips??[]);
-  if(!Number.isSafeInteger(total(restored.holdings,restoredFlips)))throw Error('Total too large');
+  const quotes=id===game.id?market:load(gameKey('market',id),null);
+  if(!Number.isSafeInteger(holdingsValue(restored.holdings)+tradingCapital(restoredFlips,quotes)))throw Error('Total too large');
   const restoredHistory=Array.isArray(x.history)?x.history.filter(v=>v&&/^\d{4}-\d{2}-\d{2}$/.test(v.date)&&Number.isSafeInteger(v.value)&&v.value>=0).slice(-730):[];
-  holdings=restored.holdings;flips=restoredFlips;balances=restored.balances;legacyInvestmentGP=restored.legacyInvestmentGP;history=restoredHistory;removed=null;removedFlip=null;$('undoRemove').hidden=true;
+  return {...restored,flips:restoredFlips,history:restoredHistory,prefs:x.prefs??load(gameKey('prefs',id),portfolioDefaults.prefs)};
+}
+function replacePortfolio(portfolio){
+  ({holdings,flips,balances,legacyInvestmentGP,history,prefs}=portfolio);
+  removed=null;removedFlip=null;$('undoRemove').hidden=true;
 }
 function saveReplacement(message){
-  savePortfolioData();save('rs3-flips',flips);save('rs3-history',history);
+  storePortfolio(currentPortfolio(),game.id);usingExample=false;$('exampleNotice').hidden=true;
   openPortfolio();searchItems('holdings');searchItems('flipping');status(message);
 }
 function restoreBackup(text){
-  replacePortfolio(JSON.parse(text));
-  saveReplacement('Portfolio imported · saved locally');
+  const portfolios=Object.entries(backupPortfolios(JSON.parse(text))).map(([id,data])=>[id,validatePortfolio(data,id)]);
+  const active=portfolios.find(([id])=>id===game.id);
+  for(const [id,data] of portfolios){if(id!==game.id)storePortfolio(data,id);}
+  if(active){
+    replacePortfolio(active[1]);
+    saveReplacement('Portfolio imported · saved locally');
+  }else{
+    status(trackerGame(portfolios[0][0]).name+' portfolio restored · switch games to view it');
+    queueBackup();
+  }
 }
 async function loadExample(){
   try{
     const response=await fetch('./example-portfolio.json');
     if(!response.ok)throw Error('Example portfolio unavailable');
-    replacePortfolio(await response.json());
+    const example=backupPortfolios(await response.json())[game.id];
+    replacePortfolio(validatePortfolio(example,game.id));
   }catch{
     openPortfolio();
     status('Example portfolio unavailable · you can restore a backup under History');
@@ -539,7 +579,7 @@ $('clearPortfolio').onclick=()=>{
   const backupWarning=isPublishedTracker?' A linked autosave backup may also be updated.'
     : $('stopAutoBackup').hidden?'':' The test backup may also be updated.';
   if((!usingExample||!$('stopAutoBackup').hidden)&&!confirm('Clear all holdings, active flips, balances, and wealth history?'+backupWarning))return;
-  replacePortfolio({holdings:[]});
+  replacePortfolio(validatePortfolio({holdings:[]},game.id));
   saveReplacement('Portfolio cleared · add items under Holdings or Flipping');
 };
 $('itemSearch').oninput=()=>searchItems('holdings');$('itemSearchForm').onsubmit=e=>{e.preventDefault();searchItems('holdings');};
@@ -563,6 +603,21 @@ $('undoRemove').onclick=()=>{
 };
 const tabs=document.querySelectorAll('#app button[data-page]');
 const pages=[...document.querySelectorAll('#app .page')];
+const tradeGroupButtons=document.querySelectorAll('[data-trade-group]');
+function showTradeGroup(group){
+  $('flipTrades').hidden=group!=='flip';
+  $('holdingTrades').hidden=group!=='holding';
+  for(const button of tradeGroupButtons){
+    const active=button.dataset.tradeGroup===group;
+    button.classList.toggle('selected',active);
+    button.setAttribute('aria-pressed',String(active));
+  }
+}
+showTradeGroup(sessionStorage.getItem('rs3-trade-group')==='holding'?'holding':'flip');
+tradeGroupButtons.forEach(button=>button.onclick=()=>{
+  showTradeGroup(button.dataset.tradeGroup);
+  sessionStorage.setItem('rs3-trade-group',button.dataset.tradeGroup);
+});
 const isTradingPage=page=>page==='flipping'||page==='trades';
 let tradingPage=sessionStorage.getItem('rs3-trading-page')==='trades'?'trades':'flipping';
 function showPage(page){
@@ -589,6 +644,21 @@ tabs.forEach(tab=>tab.onclick=()=>{
   window.scrollTo(0,0);
 });
 $('refresh').onclick=refresh;
+const gameMode=$('gameMode');
+gameMode.value=game.id;
+const nextGame=trackerGame(game.id==='rs3'?'osrs':'rs3');
+$('gameModeLabel').textContent=game.id==='rs3'?'RS3':'Old School';
+gameMode.setAttribute('aria-label',game.name+' portfolio. Switch to '+nextGame.name);
+gameMode.title='Switch to '+nextGame.name;
+document.title=game.tag+' Wealth Tracker';
+$('wikiSource').href='https://'+game.wiki+'/w/RuneScape:Real-time_Prices';
+gameMode.onclick=()=>{
+  gameMode.disabled=true;
+  save('rs3-game',nextGame.id);
+  const url=new URL(location.href);
+  url.searchParams.set('game',nextGame.id);
+  location.assign(url);
+};
 const chartLimitInput=$('chartHoldingLimit');
 chartLimitInput.value=chartHoldingLimit;
 chartLimitInput.onchange=()=>{
@@ -604,7 +674,7 @@ $('pie').addEventListener('click',e=>{if(!e.target.classList.contains('slice'))c
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(e=>status('Offline setup failed: '+e.message));
 if(usingExample)loadExample();
 else{
-  const restored=readPortfolio(holdings,balances,legacyInvestmentGP);
+  const restored=readPortfolio(holdings,balances,legacyInvestmentGP,game.id);
   holdings=restored.holdings;balances=restored.balances;legacyInvestmentGP=restored.legacyInvestmentGP;
   if(!Number.isSafeInteger(total()))market=null;
   savePortfolioData();openPortfolio();
