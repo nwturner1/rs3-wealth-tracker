@@ -1,14 +1,24 @@
 import { setupBackupAutosave } from './backup-autosave.js?v=35';
 
-const $=id=>document.getElementById(id),cats=['Green partyhat',"Red Hallowe'en mask",'Santa hat','Cash and spirit shards','Investments','GE trading capital','Third Age collection'],colors=['#16803d','#991b1b','#ef4444','#d9aa20','#0891b2','#2563eb','#8b5cf6'];
-const INVESTMENTS=4,TRADING_CAPITAL=5;
+const $=id=>document.getElementById(id);
+const CASH=3,INVESTMENTS=4,TRADING_CAPITAL=5,OTHER_HOLDINGS=7;
+const MAX_QUOTE_AGE=7*86400;
+const holdingColors=['#16803d','#ef4444','#8b5cf6','#be185d','#0f766e'];
+const chartGroups=[
+  {category:CASH,label:'Cash and spirit shards',color:'#d9aa20'},
+  {category:INVESTMENTS,label:'Investments',color:'#0891b2'},
+  {category:TRADING_CAPITAL,label:'GE trading capital',color:'#2563eb'}
+];
 const isInvested=holding=>holding.category===INVESTMENTS;
 const hasHolding=(items,id,invested)=>items.some(item=>item.id===id&&isInvested(item)===invested);
 const addToInvestments=()=>($('holdingDestination')?.value??'invested')==='invested';
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 const template=[{"name":"Green partyhat","category":0,"unit":0,"quantity":0,"id":1044,"automatic":false},{"name":"Red Hallowe'en mask","category":1,"unit":0,"quantity":0,"id":1057,"automatic":false},{"name":"Santa hat","category":2,"unit":0,"quantity":0,"id":1050,"automatic":false},{"name":"Coins","category":3,"unit":1,"quantity":0,"id":995,"automatic":false},{"name":"Spirit shards","category":3,"unit":25,"quantity":0,"automatic":false,"id":12183},{"name":"Third age druidic cloak","category":6,"unit":0,"quantity":0,"id":19311,"automatic":false},{"name":"Third age platebody","category":6,"unit":0,"quantity":0,"id":10348,"automatic":false},{"name":"Third age platelegs","category":6,"unit":0,"quantity":0,"id":10346,"automatic":false},{"name":"Third age robe top","category":6,"unit":0,"quantity":0,"id":10338,"automatic":false},{"name":"Third age robe","category":6,"unit":0,"quantity":0,"id":10340,"automatic":false},{"name":"Third age amulet","category":6,"unit":0,"quantity":0,"id":10344,"automatic":false},{"name":"Third age kiteshield","category":6,"unit":0,"quantity":0,"id":10352,"automatic":false}];
-cats.push('Other items');colors.push('#a16207');
-let holdings=load('rs3-holdings',[]),balances=load('rs3-balances',[]),history=load('rs3-history',[]),prefs=load('rs3-prefs',{percent:1,minimum:100,ids:[1044,1057,1050]}),active=-1,selected=-1,busy=false,market=load('rs3-market',null);let lastX=null,lastY=null;
+let holdings=load('rs3-holdings',[]),balances=load('rs3-balances',[]),history=load('rs3-history',[]),prefs=load('rs3-prefs',{percent:1,minimum:100,ids:[1044,1057,1050]}),selected=-1,busy=false,market=load('rs3-market',null);let lastX=null,lastY=null;
+let chartEntries=[];
+let failedRefreshAt=null;
+const savedChartHoldingLimit=load('rs3-chart-holding-limit',null);
+let chartHoldingLimit=Number.isSafeInteger(savedChartHoldingLimit)&&savedChartHoldingLimit>=0?savedChartHoldingLimit:5;
 let catalog=load('rs3-item-catalog',null),catalogRequest=null,removed=null;
 let flips=load('rs3-flips',[]),removedFlip=null;
 let legacyInvestmentGP=load('rs3-legacy-investment-gp',0);
@@ -16,7 +26,7 @@ let usingExample=localStorage.getItem('rs3-holdings')===null;
 const gp=v=>Math.abs(v)>=1e9?(v/1e9).toFixed(2)+'B':Math.abs(v)>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v).toLocaleString('en-US');
 const holdingsValue=items=>items.reduce((sum,item)=>sum+item.unit*item.quantity,0);
 const total=(items=holdings,positions=flips)=>holdingsValue(items)+tradingCapital(positions);
-const values=()=>cats.map((_,i)=>i===TRADING_CAPITAL?tradingCapital():holdingsValue(holdings.filter(h=>h.category===i)));
+const values=()=>Array.from({length:OTHER_HOLDINGS+1},(_,i)=>i===TRADING_CAPITAL?tradingCapital():holdingsValue(holdings.filter(h=>h.category===i)));
 const pct=(v,t)=>t?100*v/t:0;
 function status(message){
   const line=$('status');
@@ -32,31 +42,35 @@ function snapshot(){
   queueBackup();
 }
 function renderMarketSummary(){
-  if(!market?.at)return;
-  const checked=new Date(market.at);
-  if(!Number.isFinite(checked.getTime()))return;
-  const line=$('lastMarketCheck')??$('status'),time=document.createElement('time');
-  const priced=market.priced??holdings.filter(h=>h.automatic&&market.prices?.[h.id]).length;
-  time.dateTime=checked.toISOString();
-  time.textContent=checked.toLocaleString();
-  line.replaceChildren(`${priced} live quotes · `,time,' · missing/stale quotes retain saved values');
+  const tracked=new Set([...holdings,...flips].map(item=>item.id));
+  const freshSince=market?.at/1000-MAX_QUOTE_AGE;
+  const quoted=[...tracked].filter(id=>{
+    const trade=cachedTrades(id)[0]??market?.prices?.[id];
+    return id!==995&&trade?.time>=freshSince;
+  }).length;
+  const failed=failedRefreshAt!==null,checked=new Date(failedRefreshAt??market?.at);
+  const summary=`${quoted} ${failed?'saved':'live'} quotes · ${tracked.size} tracked`;
+  const line=$('lastMarketCheck');
+  if(Number.isFinite(checked.getTime())){
+    const time=document.createElement('time');
+    time.dateTime=checked.toISOString();time.textContent=checked.toLocaleString();
+    line.replaceChildren(summary,failed?' · refresh failed at ':' · ',time,
+      failed?' · using saved prices':' · missing/stale quotes retain saved values');
+  }else line.textContent=summary+' · No price check yet';
   line.hidden=false;
 }
 function applyMarket(m,updates){
-  const priced=new Set();
-  const freshSince=m.at/1000-7*86400;
+  save('rs3-market',m);
+  market=m;
   for(const [index,holding] of holdings.entries()){
     const quote=updates[index];
     if(!holding.automatic||!quote)continue;
     const previousUnit=holding.unit;
     holding.unit=quote.unit;holding.tradeTime=quote.time;holding.method=quote.method;
     updateEditorPrice(index,previousUnit,holding);
-    if(quote.time>=freshSince)priced.add(holding.id);
   }
-  market={...m,priced:priced.size};save('rs3-market',market);
   if(!usingExample)save('rs3-holdings',holdings);
   snapshot();render();
-  status('');renderMarketSummary();
 }
 const normalize=s=>String(s).toLowerCase().replace(/3rd/g,'third').replace(/[^a-z0-9]/g,'');
 function validTrade(unit,time,now){
@@ -93,8 +107,8 @@ async function refresh(){
   try{
     const latest=(await wiki('/latest')).data;
     if(!latest||typeof latest!=='object'||Array.isArray(latest))throw Error('Unexpected price response');
-    const prices={},updates=[],itemTrades={},now=Date.now()/1000;
-    const freshSince=now-7*86400;
+    const updates=[],itemTrades={},now=Date.now()/1000;
+    const freshSince=now-MAX_QUOTE_AGE;
     for(const [id,raw] of Object.entries(latest)){
       const trades=reportedTrades(raw,now);
       if(trades.length)itemTrades[id]=trades;
@@ -102,21 +116,24 @@ async function refresh(){
     for(const [index,h] of holdings.entries()){
       const trade=itemTrades[h.id]?.[0],needsFirstPrice=h.automatic&&h.unit===0;
       const q=trade&&(needsFirstPrice||trade.time>=freshSince)?priceFromTrade(trade):null;
-      if(q&&h.id!==995&&Number.isSafeInteger(q.unit*h.quantity)){
-        prices[h.id]=q;
-        if(h.automatic)updates[index]=q;
-      }
+      if(h.automatic&&q&&h.id!==995&&Number.isSafeInteger(q.unit*h.quantity))updates[index]=q;
     }
-    const nextMarket={at:Date.now(),prices,itemTrades};
+    const nextMarket={at:Date.now(),itemTrades};
     const projected=holdings.reduce((s,h,index)=>s+(updates[index]?.unit??h.unit)*h.quantity,0)+tradingCapital(flips,nextMarket);
     if(!Number.isSafeInteger(projected))throw Error('Updated total too large');
     applyMarket(nextMarket,updates);updateFlipPrices();renderTrades();
-  }catch(e){status('Live prices unavailable · saved values retained ('+e.message+')');$('tradeStatus').textContent='Refresh failed. Showing saved reports, if available.';}
-  finally{busy=false;$('refresh').disabled=false;}
+    failedRefreshAt=null;status('');
+  }catch(e){
+    failedRefreshAt=Date.now();
+    status('Live prices unavailable · saved values retained ('+e.message+')');
+    $('tradeStatus').textContent='Refresh failed. Showing saved reports, if available.';
+  }finally{
+    renderMarketSummary();busy=false;$('refresh').disabled=false;
+  }
 }
 function openPortfolio(){
   const firstOpen=$('app').hidden;
-  $('app').hidden=false;$('refresh').disabled=false;
+  $('app').hidden=false;$('refresh').disabled=busy;
   render();renderEditor();renderFlips();renderTrades();renderMarketSummary();snapshot();renderHistory();
   status(usingExample?'':'Portfolio saved on this device · tap Refresh to check prices');
   if(firstOpen)queueMicrotask(refresh);
@@ -198,7 +215,7 @@ function savePortfolioData(){
     usingExample=false;$('exampleNotice').hidden=true;
   }
 }
-function savePortfolio(){savePortfolioData();snapshot();render();renderTrades();}
+function savePortfolio(){savePortfolioData();snapshot();render();renderTrades();renderMarketSummary();}
 function addItem(item,invested){
   try{
     if(hasHolding(holdings,item.id,invested))return;
@@ -217,7 +234,7 @@ function addItem(item,invested){
     status(item.name+' added to '+(invested?'Invested':'Owned')+' · '+(automatic&&!trade?'no Wiki price in the last refresh':'quantity 1'));
   }catch(e){status(e.message);}
 }
-function ownedCategory(id){return template.find(item=>item.id===id)?.category??7;}
+function ownedCategory(id){return template.find(item=>item.id===id)?.category??OTHER_HOLDINGS;}
 function moveHolding(index){
   try{
     const copy=editedHoldings(),item=copy[index],invested=!isInvested(item),destination=invested?'Invested':'Owned';
@@ -259,7 +276,7 @@ function saveFlips(positions){
   flips=positions;
   if(usingExample)savePortfolioData();
   save('rs3-flips',flips);
-  snapshot();render();renderTrades();
+  snapshot();render();renderTrades();renderMarketSummary();
 }
 function addFlip(item){
   if(flips.some(flip=>flip.id===item.id))return;
@@ -347,13 +364,13 @@ function readPortfolio(items,oldBalances=[],savedInvestmentGP=0){
   let manualInvestmentGP=0;
   for(const v of [...items,...oldBalances]){
     if(!v||typeof v.name!=='string'||!v.name.trim()||v.name.length>200||!Number.isSafeInteger(v.unit)||v.unit<0||!Number.isSafeInteger(v.quantity)||v.quantity<0||!Number.isSafeInteger(v.unit*v.quantity))throw Error('Invalid holding');
-    const category=Number.isInteger(v.category)&&v.category>=0&&v.category<cats.length?v.category:7;
+    const category=Number.isInteger(v.category)&&v.category>=0&&v.category<=OTHER_HOLDINGS?v.category:OTHER_HOLDINGS;
     if(v.name==='Investments'&&!v.id){manualInvestmentGP+=v.unit*v.quantity;continue;}
     if(v.name==='GE trading capital'&&!v.id){manual.push({name:v.name,category:TRADING_CAPITAL,unit:v.unit,quantity:v.quantity});continue;}
     const original=template.find(h=>h.name===v.name),cash=['Banked cash','Coin pouch'].includes(v.name),id=cash?995:v.id??original?.id;
     if(!Number.isSafeInteger(id)||id<=0)throw Error('Each tracked item needs a RuneScape item ID');
     const item={name:cash?'Coins':v.name,id,category:category===TRADING_CAPITAL?ownedCategory(id):category,unit:cash?1:v.unit,quantity:cash?v.unit*v.quantity:v.quantity,automatic:id!==995&&!!v.automatic};
-    if(isInvested(item)&&Number.isInteger(v.ownedCategory)&&v.ownedCategory>=0&&v.ownedCategory<cats.length&&v.ownedCategory!==INVESTMENTS&&v.ownedCategory!==TRADING_CAPITAL)item.ownedCategory=v.ownedCategory;
+    if(isInvested(item)&&Number.isInteger(v.ownedCategory)&&v.ownedCategory>=0&&v.ownedCategory<=OTHER_HOLDINGS&&v.ownedCategory!==INVESTMENTS&&v.ownedCategory!==TRADING_CAPITAL)item.ownedCategory=v.ownedCategory;
     if(Number.isFinite(v.tradeTime)){item.tradeTime=v.tradeTime;item.method=typeof v.method==='string'?v.method:'';}
     if(id===995){item.name='Coins';item.quantity=item.unit*item.quantity;item.unit=1;const existing=result.find(h=>h.id===995&&isInvested(h)===isInvested(item));if(existing){existing.quantity+=item.quantity;continue;}}
     else if(hasHolding(result,id,isInvested(item)))throw Error('Duplicate tracked item');
@@ -362,7 +379,14 @@ function readPortfolio(items,oldBalances=[],savedInvestmentGP=0){
   if(!Number.isSafeInteger(manualInvestmentGP)||!Number.isSafeInteger(holdingsValue(result)))throw Error('Total too large');
   return {holdings:result,balances:manual,legacyInvestmentGP:manualInvestmentGP||savedInvestmentGP};
 }
-function highlight(i){active=i;document.querySelectorAll('.slice').forEach(p=>{p.classList.toggle('muted',i>=0&&Number(p.dataset.i)!==i)});document.querySelectorAll('.row').forEach(p=>p.classList.toggle('active',i===Number(p.dataset.i)));const vs=values(),t=total();$('centerValue').textContent=i<0?gp(t):pct(vs[i],t).toFixed(1)+'%';$('centerLabel').textContent=i<0?'Total wealth':cats[i];$('centerGP').textContent=i<0?'GP':gp(vs[i])+' GP';}
+function highlight(i){
+  const entry=chartEntries[i],t=total();
+  document.querySelectorAll('#pie .slice').forEach(slice=>slice.classList.toggle('muted',!!entry&&Number(slice.dataset.i)!==i));
+  document.querySelectorAll('#legend .row').forEach(row=>row.classList.toggle('active',Number(row.dataset.i)===i));
+  $('centerValue').textContent=entry?pct(entry.value,t).toFixed(1)+'%':gp(t);
+  $('centerLabel').textContent=entry?entry.label:'Total wealth';
+  $('centerGP').textContent=entry?gp(entry.value)+' GP':'GP';
+}
 function toggleSelection(i){
   selected=selected===i?-1:i;
   highlight(selected);
@@ -385,12 +409,63 @@ function interact(el,i){
   });
   el.addEventListener('blur',()=>{if(selected<0)highlight(-1);});
 }
-function render(){const t=total(),vs=values(),svg=$('pie'),legend=$('legend'),ns='http://www.w3.org/2000/svg';svg.replaceChildren();legend.replaceChildren();let a=-Math.PI/2;const point=(r,x)=>[170+r*Math.cos(x),170+r*Math.sin(x)].join(' ');vs.forEach((v,i)=>{
-  if(v<=0)return;
-  const sweep=v/t*Math.PI*2;
-  const p=document.createElementNS(ns,'path'),gap=Math.min(.009,sweep/4),x=a+gap,y=a+sweep-gap,l=y-x>Math.PI?1:0;p.setAttribute('d',`M ${point(150,x)} A 150 150 0 ${l} 1 ${point(150,y)} L ${point(87,y)} A 87 87 0 ${l} 0 ${point(87,x)} Z`);p.setAttribute('fill',colors[i]);p.setAttribute('class','slice');p.setAttribute('aria-label',`${cats[i]} ${gp(v)} GP ${pct(v,t).toFixed(1)}%`);interact(p,i);svg.append(p);
-  a+=sweep;
-  const row=document.createElement('div');row.className='row';row.innerHTML=`<span class="dot" style="background:${colors[i]}"></span><span>${cats[i]}</span><span class="amount">${gp(v)}</span><span class="pct">${pct(v,t).toFixed(1)}%</span>`;interact(row,i);legend.append(row);});selected=-1;highlight(-1);$('tradingCapital').textContent=gp(vs[TRADING_CAPITAL])+' GP';const stats=[['Total wealth',t],['Collectibles',vs[0]+vs[1]+vs[2]+vs[6]],['Cash & trading',vs[3]+vs[TRADING_CAPITAL]],['Investments',vs[INVESTMENTS]]];$('metrics').innerHTML=stats.map(([n,v])=>`<div class="metric"><small>${n}</small><strong>${gp(v)}</strong><small>${pct(v,t).toFixed(1)}% of wealth</small></div>`).join('');renderHistory();}
+function buildChartEntries(vs){
+  const positions=holdings
+    .map(item=>({label:item.name,category:item.category,value:item.unit*item.quantity}))
+    .filter(item=>item.value>0)
+    .sort((a,b)=>b.value-a.value);
+  const owned=positions.filter(item=>item.category!==CASH&&item.category!==INVESTMENTS);
+  const entries=owned.slice(0,chartHoldingLimit).map((item,i)=>({
+    ...item,color:holdingColors[i]??`hsl(${i*137.508%360}, 62%, 46%)`
+  }));
+  for(const {category,label,color} of chartGroups){
+    entries.push({label,value:vs[category],color,
+      details:positions.filter(item=>item.category===category).slice(0,5)});
+  }
+  const other=owned.slice(chartHoldingLimit).reduce((sum,item)=>sum+item.value,0);
+  entries.push({label:'Other holdings',value:other,color:'#a16207'});
+  return entries.filter(entry=>entry.value>0).sort((a,b)=>b.value-a.value);
+}
+function render(){
+  const t=total(),vs=values(),svg=$('pie'),legend=$('legend'),ns='http://www.w3.org/2000/svg';
+  chartEntries=buildChartEntries(vs);
+  svg.replaceChildren();legend.replaceChildren();
+  let angle=-Math.PI/2;
+  const point=(r,x)=>[170+r*Math.cos(x),170+r*Math.sin(x)].join(' ');
+  chartEntries.forEach(({label,value,color,details},i)=>{
+    const sweep=value/t*Math.PI*2,gap=Math.min(.009,sweep/4),start=angle+gap,end=angle+sweep-gap;
+    const largeArc=end-start>Math.PI?1:0,percent=pct(value,t).toFixed(1)+'%';
+    const slice=document.createElementNS(ns,'path');
+    slice.setAttribute('d',['M',point(150,start),'A 150 150 0',largeArc,'1',point(150,end),'L',point(87,end),'A 87 87 0',largeArc,'0',point(87,start),'Z'].join(' '));
+    slice.setAttribute('fill',color);
+    slice.setAttribute('class','slice');
+    slice.setAttribute('aria-label',[label,gp(value),'GP',percent].join(' '));
+    interact(slice,i);svg.append(slice);
+    angle+=sweep;
+
+    const row=document.createElement('div');
+    row.className='row';
+    row.innerHTML='<span class="dot"></span><span class="legend-label"></span><span class="amount"></span><span class="pct"></span>';
+    const [dot,name,amount,share]=row.children;
+    dot.style.background=color;name.textContent=label;amount.textContent=gp(value);share.textContent=percent;
+    if(details?.length){
+      const summary=document.createElement('span');
+      summary.className='legend-details muted';
+      for(const item of details){
+        const line=document.createElement('span'),itemName=document.createElement('span'),itemAmount=document.createElement('span');
+        itemName.textContent=item.label;itemAmount.textContent=gp(item.value);
+        line.append(itemName,itemAmount);summary.append(line);
+      }
+      row.append(summary);
+    }
+    interact(row,i);legend.append(row);
+  });
+  clearSelection();
+  $('tradingCapital').textContent=gp(vs[TRADING_CAPITAL])+' GP';
+  const stats=[['Total wealth',t],['Collectibles',vs[0]+vs[1]+vs[2]+vs[6]],['Cash & trading',vs[CASH]+vs[TRADING_CAPITAL]],['Investments',vs[INVESTMENTS]]];
+  $('metrics').innerHTML=stats.map(([name,value])=>'<div class="metric"><small>'+name+'</small><strong>'+gp(value)+'</strong><small>'+pct(value,t).toFixed(1)+'% of wealth</small></div>').join('');
+  renderHistory();
+}
 function editorPriceDetail(holding){
   if(holding.tradeTime)return new Date(holding.tradeTime*1000).toLocaleString()+' · '+(holding.method||'Market quote');
   return holding.automatic&&holding.unit===0?'Waiting for a Wiki trade price':'Saved estimate / manual price';
@@ -544,10 +619,6 @@ $('clearPortfolio').onclick=()=>{
     : $('stopAutoBackup').hidden?'':' The test backup may also be updated.';
   if((!usingExample||!$('stopAutoBackup').hidden)&&!confirm('Clear all holdings, active flips, balances, and wealth history?'+backupWarning))return;
   replacePortfolio({holdings:[]});
-  if(market){
-    market={...market,prices:{},priced:0};
-    save('rs3-market',market);
-  }
   saveReplacement('Portfolio cleared · add items under Holdings or Flipping');
 };
 $('itemSearch').oninput=()=>searchItems('holdings');$('itemSearchForm').onsubmit=e=>{e.preventDefault();searchItems('holdings');};
@@ -597,6 +668,15 @@ tabs.forEach(tab=>tab.onclick=()=>{
   window.scrollTo(0,0);
 });
 $('refresh').onclick=refresh;
+const chartLimitInput=$('chartHoldingLimit');
+chartLimitInput.value=chartHoldingLimit;
+chartLimitInput.onchange=()=>{
+  const limit=chartLimitInput.valueAsNumber;
+  if(!Number.isSafeInteger(limit)||limit<0){chartLimitInput.value=chartHoldingLimit;return;}
+  chartHoldingLimit=limit;
+  save('rs3-chart-holding-limit',limit);
+  render();
+};
 $('pie').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')highlight(selected);});
 $('pie').addEventListener('pointermove',e=>{if(!e.target.classList.contains('slice')&&e.pointerType==='mouse')highlight(selected);});
 $('pie').addEventListener('click',e=>{if(!e.target.classList.contains('slice'))clearSelection();});
