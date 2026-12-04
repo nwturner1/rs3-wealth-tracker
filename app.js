@@ -23,6 +23,7 @@ let {holdings,flips,balances,legacyInvestmentGP,history,prefs}=initialPortfolio?
 let selected=-1,busy=false,market=load(gameKey('market'),null),lastX=null,lastY=null;
 let chartEntries=[];
 let failedRefreshAt=null;
+let appUpdateCheck=null;
 const savedChartHoldingLimit=load('rs3-chart-holding-limit',null);
 let chartHoldingLimit=Number.isSafeInteger(savedChartHoldingLimit)&&savedChartHoldingLimit>=0?savedChartHoldingLimit:5;
 let catalog=load(gameKey('item-catalog'),null),catalogRequest=null,removed=null;
@@ -73,6 +74,7 @@ const normalize=s=>String(s).toLowerCase().replace(/3rd/g,'third').replace(/[^a-
 const tradeTimeFormat=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
 async function wiki(path){const r=await fetch('https://prices.runescape.wiki/api/v2/'+game.market+path,{headers:{Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Wiki HTTP '+r.status);return r.json();}
 async function refresh(){
+  checkForAppUpdate();
   if(busy)return;
   if(!holdings.length&&!flips.length){renderTrades();status('Add an item under Holdings or Flipping to check prices');return;}
   busy=true;$('refresh').disabled=true;status('Checking Wiki prices…');
@@ -644,6 +646,34 @@ tabs.forEach(tab=>tab.onclick=()=>{
   window.scrollTo(0,0);
 });
 $('refresh').onclick=refresh;
+function checkForAppUpdate(){
+  if(!navigator.onLine||document.hidden)return;
+  if(appUpdateCheck)return appUpdateCheck;
+  appUpdateCheck=(async()=>{
+    try{
+      const response=await fetch('./',{cache:'no-cache'});
+      if(!response.ok)return;
+      const page=new DOMParser().parseFromString(await response.text(),'text/html');
+      const script=page.querySelector('script[type="module"][src]')?.getAttribute('src');
+      if(script){
+        const latest=new URL(script,response.url||location.href),current=new URL(import.meta.url);
+        if(latest.pathname===current.pathname&&Number(latest.searchParams.get('v'))>Number(current.searchParams.get('v')))$('appUpdateNotice').hidden=false;
+      }
+    }catch{}finally{appUpdateCheck=null;}
+  })();
+  return appUpdateCheck;
+}
+$('updateApp').onclick=async()=>{
+  $('updateApp').disabled=true;
+  try{
+    const registration=await navigator.serviceWorker?.getRegistration?.();
+    await registration?.update();
+  }catch{}
+  location.reload();
+};
+window.addEventListener('pageshow',checkForAppUpdate);
+window.addEventListener('focus',checkForAppUpdate);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkForAppUpdate();});
 const gameMode=$('gameMode');
 gameMode.value=game.id;
 const nextGame=trackerGame(game.id==='rs3'?'osrs':'rs3');
@@ -671,7 +701,7 @@ chartLimitInput.onchange=()=>{
 $('pie').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')highlight(selected);});
 $('pie').addEventListener('pointermove',e=>{if(!e.target.classList.contains('slice')&&e.pointerType==='mouse')highlight(selected);});
 $('pie').addEventListener('click',e=>{if(!e.target.classList.contains('slice'))clearSelection();});
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(e=>status('Offline setup failed: '+e.message));
+if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(e=>status('Offline setup failed: '+e.message));
 if(usingExample)loadExample();
 else{
   const restored=readPortfolio(holdings,balances,legacyInvestmentGP,game.id);
