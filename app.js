@@ -1,7 +1,7 @@
 import { setupBackupAutosave } from './backup-autosave.js';
 
 const $=id=>document.getElementById(id),cats=['Green partyhat',"Red Hallowe'en mask",'Santa hat','Cash and spirit shards','Investments','GE trading capital','Third Age collection'],colors=['#16803d','#991b1b','#ef4444','#d9aa20','#0891b2','#2563eb','#8b5cf6'];
-const INVESTMENTS=4;
+const INVESTMENTS=4,TRADING_CAPITAL=5;
 const isInvested=holding=>holding.category===INVESTMENTS;
 const hasHolding=(items,id,invested)=>items.some(item=>item.id===id&&isInvested(item)===invested);
 const addToInvestments=()=>($('holdingDestination')?.value??'invested')==='invested';
@@ -14,14 +14,17 @@ let flips=load('rs3-flips',[]),removedFlip=null;
 let legacyInvestmentGP=load('rs3-legacy-investment-gp',0);
 let usingExample=localStorage.getItem('rs3-holdings')===null;
 const gp=v=>Math.abs(v)>=1e9?(v/1e9).toFixed(2)+'B':Math.abs(v)>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v).toLocaleString('en-US');
-const total=()=>[...holdings,...balances].reduce((s,h)=>s+h.unit*h.quantity,0),values=()=>cats.map((_,i)=>[...holdings,...balances].filter(h=>h.category===i).reduce((s,h)=>s+h.unit*h.quantity,0));const pct=(v,t)=>t?100*v/t:0;
+const holdingsValue=items=>items.reduce((sum,item)=>sum+item.unit*item.quantity,0);
+const total=(items=holdings,positions=flips)=>holdingsValue(items)+tradingCapital(positions);
+const values=()=>cats.map((_,i)=>i===TRADING_CAPITAL?tradingCapital():holdingsValue(holdings.filter(h=>h.category===i)));
+const pct=(v,t)=>t?100*v/t:0;
 function status(message){
   const line=$('status');
   line.textContent=message;line.hidden=!message;
 }
 function snapshot(){
   if(usingExample)return;
-  if(holdings.length||balances.length||flips.length){
+  if(holdings.length||flips.length||history.length){
     const d=new Date(),key=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
     history=history.filter(x=>x.date!==key).concat({date:key,value:total()}).slice(-730);
     save('rs3-history',history);
@@ -68,11 +71,14 @@ function reportedTrades(raw,now){
   }
   return trades.sort((a,b)=>b.time-a.time);
 }
-function cachedTrades(id){
-  if(market?.itemTrades)return market.itemTrades[id]??[];
-  const trades=market?.trades?.filter(trade=>trade.id===id)??[];
-  const latest=market?.latestTrades?.[id];
+function cachedTrades(id,quotes=market){
+  if(quotes?.itemTrades)return quotes.itemTrades[id]??[];
+  const trades=quotes?.trades?.filter(trade=>trade.id===id)??[];
+  const latest=quotes?.latestTrades?.[id];
   return trades.length?trades.sort((a,b)=>b.time-a.time):latest?[latest]:[];
+}
+function tradingCapital(positions=flips,quotes=market){
+  return positions.reduce((sum,item)=>sum+(cachedTrades(item.id,quotes)[0]?.unit??0)*item.quantity,0);
 }
 function priceFromTrade(trade){
   return trade?{unit:trade.unit,time:trade.time,method:'Latest '+trade.side.toLowerCase()}:null;
@@ -100,16 +106,17 @@ async function refresh(){
         if(h.automatic)updates[index]=q;
       }
     }
-    const projected=holdings.reduce((s,h,index)=>s+(updates[index]?.unit??h.unit)*h.quantity,0)+balances.reduce((s,h)=>s+h.unit*h.quantity,0);
+    const nextMarket={at:Date.now(),prices,itemTrades};
+    const projected=holdings.reduce((s,h,index)=>s+(updates[index]?.unit??h.unit)*h.quantity,0)+tradingCapital(flips,nextMarket);
     if(!Number.isSafeInteger(projected))throw Error('Updated total too large');
-    applyMarket({at:Date.now(),prices,itemTrades},updates);updateFlipPrices();renderTrades();
+    applyMarket(nextMarket,updates);updateFlipPrices();renderTrades();
   }catch(e){status('Live prices unavailable · saved values retained ('+e.message+')');$('tradeStatus').textContent='Refresh failed. Showing saved reports, if available.';}
   finally{busy=false;$('refresh').disabled=false;}
 }
 function openPortfolio(){
   const firstOpen=$('app').hidden;
   $('app').hidden=false;$('refresh').disabled=false;
-  render();renderEditor();renderFlips();renderBalances();renderTrades();renderMarketSummary();snapshot();renderHistory();
+  render();renderEditor();renderFlips();renderTrades();renderMarketSummary();snapshot();renderHistory();
   status(usingExample?'':'Portfolio saved on this device · tap Refresh to check prices');
   if(firstOpen)queueMicrotask(refresh);
 }
@@ -179,7 +186,7 @@ function editedHoldings(){
     if(!Number.isSafeInteger(quantity)||quantity<0||!Number.isSafeInteger(unit)||unit<0||!Number.isSafeInteger(quantity*unit))throw Error('Use nonnegative whole GP and quantities');
     return {...h,quantity,unit,automatic:h.id!==995&&!!document.querySelector(`[data-a="${i}"]`)?.checked};
   });
-  if(!Number.isSafeInteger([...copy,...balances].reduce((s,h)=>s+h.quantity*h.unit,0)))throw Error('Total too large');
+  if(!Number.isSafeInteger(total(copy)))throw Error('Total too large');
   return copy;
 }
 function savePortfolioData(){
@@ -246,27 +253,29 @@ function editedFlips(){
     return {...item,quantity:input.value===''?0:input.valueAsNumber};
   }));
 }
-function saveFlips(){
+function saveFlips(positions){
+  if(!Number.isSafeInteger(total(holdings,positions)))throw Error('Total too large');
+  flips=positions;
   if(usingExample)savePortfolioData();
   save('rs3-flips',flips);
-  queueBackup();
-  renderTrades();
+  snapshot();render();renderTrades();
 }
 function addFlip(item){
   if(flips.some(flip=>flip.id===item.id))return;
   try{
-    flips=editedFlips();
-    flips.push({id:item.id,name:item.name,quantity:1,buy:null,target:null});
-    saveFlips();renderFlips();searchItems('flipping');
+    const positions=editedFlips();
+    positions.push({id:item.id,name:item.name,quantity:1,buy:null,target:null});
+    saveFlips(positions);renderFlips();searchItems('flipping');
     status(item.name+' added to active flips');
   }catch(e){status(e.message);}
 }
 function removeFlip(index){
   try{
-    flips=editedFlips();
-    const [item]=flips.splice(index,1);
+    const positions=editedFlips();
+    const [item]=positions.splice(index,1);
+    saveFlips(positions);
     removedFlip={item,index};
-    saveFlips();renderFlips();searchItems('flipping');
+    renderFlips();searchItems('flipping');
     status(item.name+' removed from active flips');
   }catch(e){status(e.message);}
 }
@@ -322,12 +331,6 @@ function renderTradeGroup(group,items,empty){
     box.append(row);
   }
 }
-function renderBalances(){
-  const box=$('balanceRows');box.replaceChildren();$('legacyBalances').hidden=!balances.length;
-  balances.forEach((h,i)=>{
-    const label=document.createElement('label'),input=document.createElement('input');label.textContent=h.name+' (GP)';input.type='number';input.min='0';input.step='1';input.value=h.unit*h.quantity;input.dataset.balance=i;label.append(input);box.append(label);
-  });
-}
 function readPortfolio(items,oldBalances=[],savedInvestmentGP=0){
   if(!Array.isArray(items)||!Array.isArray(oldBalances)||!Number.isSafeInteger(savedInvestmentGP)||savedInvestmentGP<0)throw Error('Invalid backup');
   const result=[],manual=[];
@@ -336,17 +339,17 @@ function readPortfolio(items,oldBalances=[],savedInvestmentGP=0){
     if(!v||typeof v.name!=='string'||!v.name.trim()||v.name.length>200||!Number.isSafeInteger(v.unit)||v.unit<0||!Number.isSafeInteger(v.quantity)||v.quantity<0||!Number.isSafeInteger(v.unit*v.quantity))throw Error('Invalid holding');
     const category=Number.isInteger(v.category)&&v.category>=0&&v.category<cats.length?v.category:7;
     if(v.name==='Investments'&&!v.id){manualInvestmentGP+=v.unit*v.quantity;continue;}
-    if(v.name==='GE trading capital'&&!v.id){manual.push({name:v.name,category:5,unit:v.unit,quantity:v.quantity});continue;}
+    if(v.name==='GE trading capital'&&!v.id){manual.push({name:v.name,category:TRADING_CAPITAL,unit:v.unit,quantity:v.quantity});continue;}
     const original=template.find(h=>h.name===v.name),cash=['Banked cash','Coin pouch'].includes(v.name),id=cash?995:v.id??original?.id;
     if(!Number.isSafeInteger(id)||id<=0)throw Error('Each tracked item needs a RuneScape item ID');
-    const item={name:cash?'Coins':v.name,id,category,unit:cash?1:v.unit,quantity:cash?v.unit*v.quantity:v.quantity,automatic:id!==995&&!!v.automatic};
-    if(isInvested(item)&&Number.isInteger(v.ownedCategory)&&v.ownedCategory>=0&&v.ownedCategory<cats.length&&v.ownedCategory!==INVESTMENTS)item.ownedCategory=v.ownedCategory;
+    const item={name:cash?'Coins':v.name,id,category:category===TRADING_CAPITAL?ownedCategory(id):category,unit:cash?1:v.unit,quantity:cash?v.unit*v.quantity:v.quantity,automatic:id!==995&&!!v.automatic};
+    if(isInvested(item)&&Number.isInteger(v.ownedCategory)&&v.ownedCategory>=0&&v.ownedCategory<cats.length&&v.ownedCategory!==INVESTMENTS&&v.ownedCategory!==TRADING_CAPITAL)item.ownedCategory=v.ownedCategory;
     if(Number.isFinite(v.tradeTime)){item.tradeTime=v.tradeTime;item.method=typeof v.method==='string'?v.method:'';}
     if(id===995){item.name='Coins';item.quantity=item.unit*item.quantity;item.unit=1;const existing=result.find(h=>h.id===995&&isInvested(h)===isInvested(item));if(existing){existing.quantity+=item.quantity;continue;}}
     else if(hasHolding(result,id,isInvested(item)))throw Error('Duplicate tracked item');
     result.push(item);
   }
-  if(!Number.isSafeInteger(manualInvestmentGP)||!Number.isSafeInteger([...result,...manual].reduce((s,h)=>s+h.unit*h.quantity,0)))throw Error('Total too large');
+  if(!Number.isSafeInteger(manualInvestmentGP)||!Number.isSafeInteger(holdingsValue(result)))throw Error('Total too large');
   return {holdings:result,balances:manual,legacyInvestmentGP:manualInvestmentGP||savedInvestmentGP};
 }
 function highlight(i){active=i;document.querySelectorAll('.slice').forEach(p=>{p.classList.toggle('muted',i>=0&&Number(p.dataset.i)!==i)});document.querySelectorAll('.row').forEach(p=>p.classList.toggle('active',i===Number(p.dataset.i)));const vs=values(),t=total();$('centerValue').textContent=i<0?gp(t):pct(vs[i],t).toFixed(1)+'%';$('centerLabel').textContent=i<0?'Total wealth':cats[i];$('centerGP').textContent=i<0?'GP':gp(vs[i])+' GP';}
@@ -456,6 +459,7 @@ $('downloadBackup').onclick=()=>downloadBackup(backupFile());
 function replacePortfolio(x){
   const restored=readPortfolio(x.holdings,x.balances??[],x.legacyInvestmentGP??0);
   const restoredFlips=readFlips(x.flips??[]);
+  if(!Number.isSafeInteger(total(restored.holdings,restoredFlips)))throw Error('Total too large');
   const restoredHistory=Array.isArray(x.history)?x.history.filter(v=>v&&/^\d{4}-\d{2}-\d{2}$/.test(v.date)&&Number.isSafeInteger(v.value)&&v.value>=0).slice(-730):[];
   holdings=restored.holdings;flips=restoredFlips;balances=restored.balances;legacyInvestmentGP=restored.legacyInvestmentGP;history=restoredHistory;removed=null;removedFlip=null;$('undoRemove').hidden=true;
 }
@@ -500,22 +504,20 @@ $('itemSearch').oninput=()=>searchItems('holdings');$('itemSearchForm').onsubmit
 $('holdingDestination')?.addEventListener('change',()=>searchItems('holdings'));
 $('flipSearch').oninput=()=>searchItems('flipping');$('flipSearchForm').onsubmit=e=>{e.preventDefault();searchItems('flipping');};
 $('saveFlips').onclick=()=>{
-  try{flips=editedFlips();saveFlips();status('Active flips saved locally');}catch(e){status(e.message);}
+  try{saveFlips(editedFlips());status('Active flips saved locally');}catch(e){status(e.message);}
 };
 $('undoFlipRemove').onclick=()=>{
   if(!removedFlip)return;
   try{
     const {item,index}=removedFlip;
     if(flips.some(flip=>flip.id===item.id))throw Error('This item is already tracked under Flipping');
-    flips=editedFlips();flips.splice(index,0,item);removedFlip=null;
-    saveFlips();renderFlips();searchItems('flipping');status(item.name+' restored to active flips');
+    const positions=editedFlips();positions.splice(index,0,item);
+    saveFlips(positions);removedFlip=null;
+    renderFlips();searchItems('flipping');status(item.name+' restored to active flips');
   }catch(e){status(e.message);}
 };
 $('undoRemove').onclick=()=>{
   try{if(!removed)return;if(hasHolding(holdings,removed.item.id,isInvested(removed.item)))throw Error('This item is already tracked in that section');holdings=editedHoldings();if(!Number.isSafeInteger(total()+removed.item.unit*removed.item.quantity))throw Error('Total too large');holdings.splice(removed.index,0,removed.item);savePortfolio();renderEditor();searchItems('holdings');removed=null;$('undoRemove').hidden=true;status('Item restored');}catch(e){status(e.message);}
-};
-$('saveBalances').onclick=()=>{
-  try{const copy=balances.map((h,i)=>{const unit=Number(document.querySelector(`[data-balance="${i}"]`).value);if(!Number.isSafeInteger(unit)||unit<0)throw Error('Use nonnegative whole GP');return {...h,unit,quantity:1};});if(!Number.isSafeInteger([...holdings,...copy].reduce((s,h)=>s+h.unit*h.quantity,0)))throw Error('Total too large');balances=copy;savePortfolio();status('Manual balances saved locally');}catch(e){status(e.message);}
 };
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('selected',x===b));document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==b.dataset.page);if(b.dataset.page==='holdings')renderEditor();});
 $('refresh').onclick=refresh;
@@ -527,6 +529,7 @@ if(usingExample)loadExample();
 else{
   const restored=readPortfolio(holdings,balances,legacyInvestmentGP);
   holdings=restored.holdings;balances=restored.balances;legacyInvestmentGP=restored.legacyInvestmentGP;
+  if(!Number.isSafeInteger(total()))market=null;
   savePortfolioData();openPortfolio();
 }
 setInterval(()=>{if(!$('app').hidden)refresh()},300000);
