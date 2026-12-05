@@ -1,4 +1,5 @@
 import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=44';
+import { prepareAppUpdate } from './app-updates.js?v=55';
 import {
   INVESTMENTS, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts,
   ownedCategory, portfolioValues, priceFromTrade, readFlips, readPortfolio, recentTrades, reportedTrades, trackerGame, tradingCapital
@@ -261,30 +262,34 @@ function reorderItems(type, from, to) {
     return true;
   } catch (error) { status(error.message); return false; }
 }
-function addReorderHandle(row, index, type, name) {
+function setupItemReorder(row, index, type, name) {
   row.dataset.orderIndex = index;
-  const handle = document.createElement('button');
-  handle.type = 'button'; handle.className = 'reorder-handle'; handle.innerHTML = '&#8597;';
-  handle.setAttribute('aria-label', 'Reorder ' + name); handle.title = 'Drag to reorder, or use the up and down arrow keys';
-  row.querySelector('.holding-heading').prepend(handle);
+  row.tabIndex = 0; row.setAttribute('role', 'group'); row.setAttribute('aria-label', name);
   let pointer = null, target = null, ghost = null, startX = 0, startY = 0, grabX = 0, grabY = 0;
   let siblings = [], layout = new Map(), projected = [];
+  let holdTimer = null, touch = null, suppressClick = false;
   function clear() {
-    row.classList.remove('dragging', 'drop-target'); siblings.forEach(item => { item.style.transform = ''; });
+    document.removeEventListener('pointermove', mouseMove); document.removeEventListener('pointerup', mouseUp); document.removeEventListener('pointercancel', mouseCancel);
+    clearTimeout(holdTimer); holdTimer = null; touch = null;
+    row.classList.remove('dragging', 'drop-target', 'reorder-pressed'); siblings.forEach(item => { item.style.transform = ''; });
     ghost?.remove(); pointer = null; target = null; ghost = null;
   }
-  handle.onpointerdown = event => {
+  const start = event => {
     if (event.button !== 0 || !event.isPrimary) return;
+    row.classList.add('reorder-pressed');
     const bounds = row.getBoundingClientRect(); grabX = event.clientX - bounds.left; grabY = event.clientY - bounds.top;
     siblings = [...row.parentElement.children].filter(item => item.classList.contains('holding')); projected = siblings;
     layout = new Map(siblings.map(item => { const bounds = item.getBoundingClientRect(); return [item, { top: bounds.top + scrollY, height: bounds.height }]; }));
-    pointer = event.pointerId; startX = event.clientX; startY = event.clientY; handle.setPointerCapture(pointer);
+    pointer = event.pointerId; startX = event.clientX; startY = event.clientY;
   };
-  handle.onpointermove = event => {
+  const move = event => {
     if (pointer !== event.pointerId) return;
+    if (event.pointerType !== 'touch' && event.buttons === 0) { clear(); return; }
     if (!ghost && Math.hypot(event.clientX - startX, event.clientY - startY) < 6) return;
     if (!ghost) {
-      ghost = row.cloneNode(true); ghost.classList.remove('dragging', 'drop-target'); ghost.classList.add('reorder-ghost');
+      if (event.pointerType !== 'touch') row.setPointerCapture(pointer);
+      suppressClick = true;
+      ghost = row.cloneNode(true); ghost.classList.remove('dragging', 'drop-target', 'reorder-pressed'); ghost.classList.add('reorder-ghost');
       ghost.removeAttribute('id'); ghost.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
       ghost.querySelectorAll('input').forEach((input, i) => { const original = row.querySelectorAll('input')[i]; input.value = original.value; input.checked = original.checked; });
       ghost.style.width = Math.min(row.getBoundingClientRect().width, innerWidth - 24) + 'px';
@@ -309,7 +314,7 @@ function addReorderHandle(row, index, type, name) {
     let top = layout.get(siblings[0]).top;
     projected.forEach(item => { const original = layout.get(item); item.style.transform = `translateY(${top - original.top}px)`; top += original.height; });
   };
-  handle.onpointerup = event => {
+  const finish = event => {
     if (pointer !== event.pointerId) return;
     const to = target?.dataset.orderIndex, parent = row.parentElement;
     const positions = projected.map(item => item.getBoundingClientRect().top);
@@ -321,15 +326,44 @@ function addReorderHandle(row, index, type, name) {
       requestAnimationFrame(() => items.forEach(item => { item.style.transition = ''; item.style.transform = ''; }));
     }
   };
-  handle.onpointercancel = clear;
-  handle.onlostpointercapture = clear;
-  handle.onkeydown = event => {
+  const editing = target => target.closest('input,textarea,select,button,label,[contenteditable]');
+  const mouseMove = event => { if (event.pointerType !== 'touch') move(event); };
+  const mouseUp = event => { if (event.pointerType !== 'touch') finish(event); };
+  const mouseCancel = event => { if (event.pointerType !== 'touch' && pointer === event.pointerId) clear(); };
+  row.onpointerdown = event => {
+    if (event.pointerType === 'touch' || editing(event.target)) return;
+    suppressClick = false; start(event);
+    document.addEventListener('pointermove', mouseMove); document.addEventListener('pointerup', mouseUp); document.addEventListener('pointercancel', mouseCancel);
+  };
+  row.onpointercancel = row.onlostpointercapture = event => { if (event.pointerType !== 'touch') clear(); };
+  row.ondragstart = event => event.preventDefault();
+  row.addEventListener('click', event => { if (suppressClick) { event.preventDefault(); event.stopPropagation(); suppressClick = false; } }, true);
+  row.addEventListener('touchstart', event => {
+    if (event.touches.length !== 1 || editing(event.target)) { clear(); return; }
+    suppressClick = false;
+    const point = event.touches[0]; touch = { id: point.identifier, x: point.clientX, y: point.clientY };
+    holdTimer = setTimeout(() => { if (touch) start({ pointerId: touch.id, clientX: touch.x, clientY: touch.y, pointerType: 'touch', button: 0, isPrimary: true }); }, 250);
+  }, { passive: true });
+  row.addEventListener('touchmove', event => {
+    if (!touch) return;
+    if (event.touches.length !== 1) { clear(); return; }
+    const point = event.touches[0];
+    if (pointer === null) { if (Math.hypot(point.clientX - touch.x, point.clientY - touch.y) > 8) clear(); return; }
+    if (!event.cancelable) { clear(); return; }
+    event.preventDefault();
+    move({ pointerId: touch.id, clientX: point.clientX, clientY: point.clientY, pointerType: 'touch' });
+  }, { passive: false });
+  row.addEventListener('touchend', () => { if (touch && pointer !== null) finish({ pointerId: touch.id }); else clear(); }, { passive: true });
+  row.addEventListener('touchcancel', clear, { passive: true });
+  row.oncontextmenu = event => { if (touch || ghost) event.preventDefault(); };
+  row.onkeydown = event => {
+    if (event.target !== row) return;
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
     const sibling = event.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
     if (!sibling?.dataset.orderIndex) return;
     const parent = row.parentElement, to = Number(sibling.dataset.orderIndex);
-    if (reorderItems(type, index, to)) parent.querySelector(`[data-order-index="${to}"] .reorder-handle`)?.focus();
+    if (reorderItems(type, index, to)) parent.querySelector(`[data-order-index="${to}"]`)?.focus();
   };
 }
 function renderFlips() {
@@ -351,7 +385,7 @@ function renderFlips() {
         <div><dt class="muted">Latest instant buy</dt><dd data-trade-side="Instant buy"></dd></div>
       </dl>
     </div>`);
-    box.append(row); addReorderHandle(row, index, 'flip', flip.name);
+    box.append(row); setupItemReorder(row, index, 'flip', flip.name);
   });
   updateFlipPrices();
 }
@@ -524,7 +558,7 @@ function renderEditor() {
     remove.type = 'button'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', 'Remove ' + h.name); remove.onclick = () => removeItem(i); actions.append(move, remove); heading.append(name, actions); el.append(heading);
     el.insertAdjacentHTML('beforeend', `<div class="fields"><label>Quantity<input type="number" min="0" step="1" data-q="${i}" value="${h.quantity}"></label><label>Unit GP<input type="number" min="0" step="1" data-u="${i}" value="${h.unit}" ${h.id === 995 ? 'readonly' : ''}></label></div>${h.id !== 995 ? `<label class="check"><input type="checkbox" data-a="${i}" ${h.automatic ? 'checked' : ''}>Automatic Wiki pricing</label>` : ''}`);
     const detail = document.createElement('small'); detail.className = 'muted'; detail.textContent = editorPriceDetail(h); el.append(detail);
-    (isInvested(h) && invested ? invested : owned).append(el); addReorderHandle(el, i, 'holding', h.name);
+    (isInvested(h) && invested ? invested : owned).append(el); setupItemReorder(el, i, 'holding', h.name);
   });
   for (const [box, label] of [[owned, 'owned'], [invested, 'invested']]) {
     if (box && !box.hasChildNodes()) {
@@ -780,7 +814,7 @@ const pullRefresh = $('pullRefresh');
 function cancelPull() { pullStart = null; pullDistance = 0; pullRefresh.hidden = true; }
 document.addEventListener('touchstart', event => {
   if (event.touches.length !== 1) { cancelPull(); return; }
-  if (busy || scrollY > 0 || !matchMedia('(pointer:coarse)').matches || event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  if (busy || scrollY > 0 || !matchMedia('(pointer:coarse)').matches || event.target.closest('.holding,input,textarea,select,[contenteditable="true"]')) return;
   pullStart = { x: event.touches[0].clientX, y: event.touches[0].clientY }; pullDistance = 0;
 }, { passive: true });
 document.addEventListener('touchmove', event => {
@@ -822,9 +856,12 @@ $('updateApp').onclick = async () => {
   $('updateApp').disabled = true;
   try {
     const registration = await navigator.serviceWorker?.getRegistration?.();
-    await registration?.update();
-  } catch { }
-  location.reload();
+    await prepareAppUpdate(registration);
+    location.reload();
+  } catch {
+    $('updateApp').disabled = false;
+    status('Could not update the app · try Update app again');
+  }
 };
 window.addEventListener('pageshow', checkForAppUpdate);
 window.addEventListener('focus', checkForAppUpdate);
