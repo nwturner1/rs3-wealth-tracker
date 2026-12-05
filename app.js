@@ -727,8 +727,9 @@ async function restore(e) {
 }
 const backupInput = $('import'), backupPicker = $('pickBackup');
 backupInput.onchange = restore;
+const chooseBackup = () => backupInput.click();
+backupPicker.onclick = chooseBackup;
 if (typeof window.showOpenFilePicker === 'function') {
-  backupInput.hidden = true; backupPicker.hidden = false;
   backupPicker.onclick = async () => {
     backupPicker.disabled = true;
     try {
@@ -737,8 +738,8 @@ if (typeof window.showOpenFilePicker === 'function') {
     } catch (error) {
       if (error.name === 'AbortError') return;
       if (error.name === 'SecurityError' || error.name === 'NotAllowedError') {
-        backupPicker.hidden = true; backupInput.hidden = false; backupInput.focus();
-        status('Choose a backup using the file input.');
+        backupPicker.onclick = chooseBackup; backupPicker.focus();
+        status('Choose file again to open the backup picker.');
       } else status(error.message);
     } finally {
       backupPicker.disabled = false;
@@ -894,6 +895,7 @@ gameMode.setAttribute('aria-label', game.name + ' portfolio. Switch to ' + nextG
 gameMode.title = 'Switch to ' + nextGame.name;
 document.title = game.tag + ' Wealth Tracker';
 $('wikiSource').href = 'https://' + game.wiki + '/w/RuneScape:Real-time_Prices';
+$('highAlchLink').href = 'https://prices.runescape.wiki/' + game.market + '/alchemy';
 gameMode.onclick = () => {
   gameMode.disabled = true;
   save('rs3-game', nextGame.id);
