@@ -785,10 +785,8 @@ tradeGroupButtons.forEach(button => button.onclick = () => {
   sessionStorage.setItem('rs3-trade-group', button.dataset.tradeGroup);
 });
 const isTradingPage = page => page === 'flipping' || page === 'trades';
-let tradingPage = sessionStorage.getItem('rs3-trading-page') === 'trades' ? 'trades' : 'flipping';
 function showPage(page) {
   const trading = isTradingPage(page);
-  if (trading) tradingPage = page;
   $('trading').hidden = !trading;
   for (const button of tabs) {
     const active = button.dataset.page === page || (trading && button.dataset.page === 'trading');
@@ -802,10 +800,9 @@ function showPage(page) {
 const savedPage = sessionStorage.getItem('rs3-current-page');
 showPage(pages.some(section => section.id === savedPage) ? savedPage : 'dashboard');
 tabs.forEach(tab => tab.onclick = () => {
-  const page = tab.dataset.page === 'trading' ? tradingPage : tab.dataset.page;
+  const page = tab.dataset.page === 'trading' ? 'trades' : tab.dataset.page;
   showPage(page);
   sessionStorage.setItem('rs3-current-page', page);
-  if (isTradingPage(page)) sessionStorage.setItem('rs3-trading-page', page);
   if (page === 'holdings') renderEditor();
   window.scrollTo(0, 0);
 });
@@ -822,7 +819,8 @@ document.addEventListener('touchmove', event => {
   if (!pullStart) return;
   if (event.touches.length !== 1 || scrollY > 0 || !event.cancelable) { cancelPull(); return; }
   const dx = Math.abs(event.touches[0].clientX - pullStart.x), dy = event.touches[0].clientY - pullStart.y;
-  if (dy < 0 || dx > Math.max(dy, 10)) { cancelPull(); return; }
+  if (!pullDistance && Math.hypot(dx, dy) < 10) return;
+  if (dy < 0 || (!pullDistance && dx > dy)) { cancelPull(); return; }
   if (dy < 10) return;
   event.preventDefault();
   pullDistance = dy;
