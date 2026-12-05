@@ -1,4 +1,4 @@
-const fileAccess={mode:'readwrite'};
+const fileAccess={mode:'readonly'};
 const filename='rs3-portfolio-backup.json';
 export const backupPickerOptions={
   id:'rs3-backup',
