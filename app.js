@@ -267,31 +267,59 @@ function addReorderHandle(row, index, type, name) {
   handle.type = 'button'; handle.className = 'reorder-handle'; handle.innerHTML = '&#8597;';
   handle.setAttribute('aria-label', 'Reorder ' + name); handle.title = 'Drag to reorder, or use the up and down arrow keys';
   row.querySelector('.holding-heading').prepend(handle);
-  let pointer = null, target = null, ghost = null, startX = 0, startY = 0;
-  function clear() { row.classList.remove('dragging'); target?.classList.remove('drop-target'); ghost?.remove(); pointer = null; target = null; ghost = null; }
+  let pointer = null, target = null, ghost = null, startX = 0, startY = 0, grabX = 0, grabY = 0;
+  let siblings = [], layout = new Map(), projected = [];
+  function clear() {
+    row.classList.remove('dragging', 'drop-target'); siblings.forEach(item => { item.style.transform = ''; });
+    ghost?.remove(); pointer = null; target = null; ghost = null;
+  }
   handle.onpointerdown = event => {
     if (event.button !== 0 || !event.isPrimary) return;
+    const bounds = row.getBoundingClientRect(); grabX = event.clientX - bounds.left; grabY = event.clientY - bounds.top;
+    siblings = [...row.parentElement.children].filter(item => item.classList.contains('holding')); projected = siblings;
+    layout = new Map(siblings.map(item => { const bounds = item.getBoundingClientRect(); return [item, { top: bounds.top + scrollY, height: bounds.height }]; }));
     pointer = event.pointerId; startX = event.clientX; startY = event.clientY; handle.setPointerCapture(pointer);
   };
   handle.onpointermove = event => {
     if (pointer !== event.pointerId) return;
     if (!ghost && Math.hypot(event.clientX - startX, event.clientY - startY) < 6) return;
     if (!ghost) {
-      ghost = document.createElement('div'); ghost.className = 'reorder-ghost'; ghost.textContent = name;
-      ghost.setAttribute('aria-hidden', 'true'); document.body.append(ghost); row.classList.add('dragging');
+      ghost = row.cloneNode(true); ghost.classList.remove('dragging', 'drop-target'); ghost.classList.add('reorder-ghost');
+      ghost.removeAttribute('id'); ghost.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+      ghost.querySelectorAll('input').forEach((input, i) => { const original = row.querySelectorAll('input')[i]; input.value = original.value; input.checked = original.checked; });
+      ghost.style.width = Math.min(row.getBoundingClientRect().width, innerWidth - 24) + 'px';
+      ghost.inert = true; ghost.setAttribute('aria-hidden', 'true'); document.body.append(ghost); row.classList.add('dragging');
     }
-    ghost.style.left = Math.max(12, Math.min(event.clientX + 16, innerWidth - ghost.offsetWidth - 12)) + 'px';
-    const ghostY = event.pointerType === 'touch' ? event.clientY - ghost.offsetHeight - 16 : event.clientY + 16;
-    ghost.style.top = Math.max(12, Math.min(ghostY, innerHeight - ghost.offsetHeight - 12)) + 'px';
-    const candidate = document.elementFromPoint(event.clientX, event.clientY)?.closest('.holding');
-    target?.classList.remove('drop-target');
-    target = candidate !== row && candidate?.parentElement === row.parentElement ? candidate : null;
-    target?.classList.add('drop-target');
+    ghost.style.left = Math.max(12, Math.min(event.clientX - grabX, innerWidth - ghost.offsetWidth - 12)) + 'px';
+    ghost.style.top = Math.max(12, Math.min(event.clientY - grabY, innerHeight - ghost.offsetHeight - 12)) + 'px';
+    const bounds = row.parentElement.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
+      target = null; projected = siblings; row.classList.remove('drop-target'); siblings.forEach(item => { item.style.transform = ''; }); return;
+    }
+    const pointerY = event.clientY + scrollY;
+    const others = siblings.filter(item => item !== row);
+    let slot = others.findIndex(item => {
+      const bounds = layout.get(item);
+      return pointerY < bounds.top + (bounds.top < layout.get(row).top ? bounds.height / 2 : 0);
+    });
+    if (slot < 0) slot = others.length;
+    projected = [...others]; projected.splice(slot, 0, row);
+    target = siblings[slot] === row ? null : siblings[slot];
+    row.classList.toggle('drop-target', !!target);
+    let top = layout.get(siblings[0]).top;
+    projected.forEach(item => { const original = layout.get(item); item.style.transform = `translateY(${top - original.top}px)`; top += original.height; });
   };
   handle.onpointerup = event => {
     if (pointer !== event.pointerId) return;
-    const to = target?.dataset.orderIndex; clear();
-    if (to !== undefined) reorderItems(type, index, Number(to));
+    const to = target?.dataset.orderIndex, parent = row.parentElement;
+    const positions = projected.map(item => item.getBoundingClientRect().top);
+    clear();
+    if (to !== undefined && reorderItems(type, index, Number(to))) {
+      const items = [...parent.children].filter(item => item.classList.contains('holding'));
+      items.forEach((item, i) => { const delta = positions[i] - item.getBoundingClientRect().top; item.style.transition = 'none'; item.style.transform = `translateY(${delta}px)`; });
+      parent.getBoundingClientRect();
+      requestAnimationFrame(() => items.forEach(item => { item.style.transition = ''; item.style.transform = ''; }));
+    }
   };
   handle.onpointercancel = clear;
   handle.onlostpointercapture = clear;
