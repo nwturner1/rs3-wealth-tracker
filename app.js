@@ -268,7 +268,9 @@ function setupItemReorder(row, index, type, name) {
   let pointer = null, target = null, ghost = null, startX = 0, startY = 0, grabX = 0, grabY = 0;
   let siblings = [], layout = new Map(), projected = [];
   let holdTimer = null, touch = null, suppressClick = false;
+  let scrollFrame = null, lastPoint = null, lastScrollAt = 0;
   function clear() {
+    cancelAnimationFrame(scrollFrame); scrollFrame = null; lastPoint = null; lastScrollAt = 0;
     document.removeEventListener('pointermove', mouseMove); document.removeEventListener('pointerup', mouseUp); document.removeEventListener('pointercancel', mouseCancel);
     clearTimeout(holdTimer); holdTimer = null; touch = null;
     row.classList.remove('dragging', 'drop-target', 'reorder-pressed'); siblings.forEach(item => { item.style.transform = ''; });
@@ -282,6 +284,20 @@ function setupItemReorder(row, index, type, name) {
     layout = new Map(siblings.map(item => { const bounds = item.getBoundingClientRect(); return [item, { top: bounds.top + scrollY, height: bounds.height }]; }));
     pointer = event.pointerId; startX = event.clientX; startY = event.clientY;
   };
+  function autoScroll(now) {
+    scrollFrame = null;
+    if (!ghost || !lastPoint) return;
+    const bounds = row.parentElement.getBoundingClientRect(), nav = document.querySelector('.mobile-nav')?.getBoundingClientRect();
+    const bottom = nav?.height ? Math.min(innerHeight, nav.top) : innerHeight;
+    const { clientX: x, clientY: y } = lastPoint;
+    const direction = y < 64 ? -1 : y > bottom - 64 ? 1 : 0;
+    if (!direction || x < bounds.left || x > bounds.right || (direction < 0 ? bounds.top >= 12 : bounds.bottom <= bottom - 12)) { lastScrollAt = 0; return; }
+    if (direction < 0 ? scrollY <= 0 : scrollY >= document.documentElement.scrollHeight - innerHeight - 1) { lastScrollAt = 0; return; }
+    const elapsed = lastScrollAt ? Math.min(now - lastScrollAt, 32) : 16;
+    lastScrollAt = now;
+    window.scrollBy(0, direction * elapsed * .6);
+    move(lastPoint);
+  }
   const move = event => {
     if (pointer !== event.pointerId) return;
     if (event.pointerType !== 'touch' && event.buttons === 0) { clear(); return; }
@@ -295,10 +311,12 @@ function setupItemReorder(row, index, type, name) {
       ghost.style.width = Math.min(row.getBoundingClientRect().width, innerWidth - 24) + 'px';
       ghost.inert = true; ghost.setAttribute('aria-hidden', 'true'); document.body.append(ghost); row.classList.add('dragging');
     }
+    lastPoint = { pointerId: event.pointerId, pointerType: event.pointerType, buttons: event.buttons, clientX: event.clientX, clientY: event.clientY };
+    if (scrollFrame === null) scrollFrame = requestAnimationFrame(autoScroll);
     ghost.style.left = Math.max(12, Math.min(event.clientX - grabX, innerWidth - ghost.offsetWidth - 12)) + 'px';
     ghost.style.top = Math.max(12, Math.min(event.clientY - grabY, innerHeight - ghost.offsetHeight - 12)) + 'px';
     const bounds = row.parentElement.getBoundingClientRect();
-    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
+    if (event.clientX < bounds.left || event.clientX > bounds.right) {
       target = null; projected = siblings; row.classList.remove('drop-target'); siblings.forEach(item => { item.style.transform = ''; }); return;
     }
     const pointerY = event.clientY + scrollY;
