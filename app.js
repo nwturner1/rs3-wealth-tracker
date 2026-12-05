@@ -154,11 +154,11 @@ async function searchItems(view) {
 }
 function itemLabel(item) {
   const tradeable = item.id !== 995;
-  const label = document.createElement(tradeable ? 'a' : 'span'), icon = document.createElement('span'), image = document.createElement('img'), name = document.createElement('span');
+  const label = document.createElement('span'), icon = document.createElement('span'), image = document.createElement('img'), name = document.createElement(tradeable ? 'a' : 'span');
   label.className = 'item-label';
   if (tradeable) {
-    label.href = 'https://prices.runescape.wiki/' + game.market + '/item/' + item.id;
-    label.target = '_blank'; label.rel = 'noopener noreferrer';
+    name.href = 'https://prices.runescape.wiki/' + game.market + '/item/' + item.id;
+    name.target = '_blank'; name.rel = 'noopener noreferrer';
   }
   icon.className = 'item-icon'; icon.setAttribute('aria-hidden', 'true');
   image.alt = ''; image.width = 28; image.height = 28; image.loading = 'lazy'; image.decoding = 'async'; image.referrerPolicy = 'no-referrer';
@@ -326,7 +326,7 @@ function setupItemReorder(row, index, type, name) {
       requestAnimationFrame(() => items.forEach(item => { item.style.transition = ''; item.style.transform = ''; }));
     }
   };
-  const editing = target => target.closest('input,textarea,select,button,label,[contenteditable]');
+  const editing = target => target.closest('input,textarea,select,button,[contenteditable]') || target.closest('label')?.querySelector('input[type="checkbox"],input[type="radio"]');
   const mouseMove = event => { if (event.pointerType !== 'touch') move(event); };
   const mouseUp = event => { if (event.pointerType !== 'touch') finish(event); };
   const mouseCancel = event => { if (event.pointerType !== 'touch' && pointer === event.pointerId) clear(); };

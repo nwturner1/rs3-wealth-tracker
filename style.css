@@ -51,8 +51,9 @@ header h1{font-size:clamp(23px,6.5vw,27px);margin:0;white-space:nowrap}
 .item-icon img{position:relative;object-fit:contain}
 .holding-heading .item-label,.trade-report .item-label{font-weight:650}
 .holding-heading>.item-label{flex:1}
-.holding{user-select:none;-webkit-touch-callout:none}
-.holding input,.holding textarea{user-select:text;cursor:auto}
+.holding,.holding label{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.holding input,.holding textarea{-webkit-user-select:text;user-select:text;cursor:auto}
+.holding .check{width:fit-content}
 .holding.dragging,.holding.reorder-pressed{cursor:grabbing}
 .holding{transition:transform 180ms ease}
 .holding.dragging>*{opacity:.25}
@@ -64,7 +65,7 @@ header h1{font-size:clamp(23px,6.5vw,27px);margin:0;white-space:nowrap}
 .flip-row,.trade-report{display:grid;gap:8px}
 .flip-row:first-child,.trade-report:first-child{padding-top:4px}
 .flip-row:last-child,.trade-report:last-child{border-bottom:0;padding-bottom:0}
-.flip-row a.item-label,.trade-report a.item-label{text-underline-offset:3px}
+.flip-row .item-label a,.trade-report .item-label a{text-underline-offset:3px}
 .flip-row .holding-heading button{flex:none;min-height:36px;padding:6px 9px;border-color:transparent;color:var(--muted)}
 .flip-row .holding-heading button:hover,.flip-row .holding-heading button:focus-visible{border-color:var(--line);color:var(--text)}
 .flip-fields{grid-template-columns:76px minmax(0,1fr);gap:12px}
