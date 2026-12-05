@@ -811,7 +811,8 @@ tabs.forEach(tab => tab.onclick = () => {
 });
 let pullStart = null, pullDistance = 0;
 const pullRefresh = $('pullRefresh');
-function cancelPull() { pullStart = null; pullDistance = 0; pullRefresh.hidden = true; }
+function settlePull() { document.documentElement.classList.remove('pulling'); document.documentElement.style.removeProperty('--pull-offset'); }
+function cancelPull() { pullStart = null; pullDistance = 0; pullRefresh.hidden = true; settlePull(); }
 document.addEventListener('touchstart', event => {
   if (event.touches.length !== 1) { cancelPull(); return; }
   if (busy || scrollY > 0 || !matchMedia('(pointer:coarse)').matches || event.target.closest('.holding,input,textarea,select,[contenteditable="true"]')) return;
@@ -825,11 +826,14 @@ document.addEventListener('touchmove', event => {
   if (dy < 10) return;
   event.preventDefault();
   pullDistance = dy;
+  document.documentElement.classList.add('pulling');
+  document.documentElement.style.setProperty('--pull-offset', Math.min(dy * .5, 120) + 'px');
   pullRefresh.textContent = dy >= 72 ? 'Release to refresh' : 'Pull down to refresh'; pullRefresh.hidden = false;
 }, { passive: false });
 document.addEventListener('touchend', () => {
   const refreshNow = pullStart && pullDistance >= 72;
   pullStart = null; pullDistance = 0;
+  settlePull();
   if (!refreshNow) { pullRefresh.hidden = true; return; }
   pullRefresh.textContent = 'Refreshing…';
   refresh().finally(() => { pullRefresh.hidden = true; });
