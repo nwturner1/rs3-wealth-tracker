@@ -1,746 +1,839 @@
-import { backupPickerOptions,backupPortfolios,pickBackupFile,setupBackupAutosave,usesSharedBackup } from './backup-autosave.js?v=44';
+import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=44';
 import {
-  INVESTMENTS,buildChartEntries,cachedTrades,hasHolding,holdingPriceUpdates,holdingsValue,isInvested,marketQuoteCounts,
-  ownedCategory,portfolioValues,priceFromTrade,readFlips,readPortfolio,recentTrades,reportedTrades,trackerGame,tradingCapital
+  INVESTMENTS, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts,
+  ownedCategory, portfolioValues, priceFromTrade, readFlips, readPortfolio, recentTrades, reportedTrades, trackerGame, tradingCapital
 } from './portfolio.js?v=44';
 
-const $=id=>document.getElementById(id);
-const addToInvestments=()=>($('holdingDestination')?.value??'invested')==='invested';
-const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
-const game=trackerGame(new URLSearchParams(location.search).get('game')??load('rs3-game','rs3'));
-const gameKey=(key,id=game.id)=>id+'-'+key;
-const portfolioKeys={holdings:'holdings',flips:'flips',balances:'balances',legacyInvestmentGP:'legacy-investment-gp',history:'history',prefs:'prefs'};
-const portfolioDefaults={holdings:[],flips:[],balances:[],legacyInvestmentGP:0,history:[],prefs:{percent:1,minimum:100,ids:[1044,1057,1050]}};
-function savedPortfolio(id){
-  if(localStorage.getItem(gameKey('holdings',id))===null)return null;
-  return Object.fromEntries(Object.entries(portfolioKeys).map(([field,key])=>[field,load(gameKey(key,id),portfolioDefaults[field])]));
+const $ = id => document.getElementById(id);
+const addToInvestments = () => ($('holdingDestination')?.value ?? 'invested') === 'invested';
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const game = trackerGame(new URLSearchParams(location.search).get('game') ?? load('rs3-game', 'rs3'));
+const gameKey = (key, id = game.id) => id + '-' + key;
+const portfolioKeys = { holdings: 'holdings', flips: 'flips', balances: 'balances', legacyInvestmentGP: 'legacy-investment-gp', history: 'history', prefs: 'prefs' };
+const portfolioDefaults = { holdings: [], flips: [], balances: [], legacyInvestmentGP: 0, history: [], prefs: { percent: 1, minimum: 100, ids: [1044, 1057, 1050] } };
+function savedPortfolio(id) {
+  if (localStorage.getItem(gameKey('holdings', id)) === null) return null;
+  return Object.fromEntries(Object.entries(portfolioKeys).map(([field, key]) => [field, load(gameKey(key, id), portfolioDefaults[field])]));
 }
-function storePortfolio(portfolio,id){
-  for(const [field,key] of Object.entries(portfolioKeys))save(gameKey(key,id),portfolio[field]);
+function storePortfolio(portfolio, id) {
+  for (const [field, key] of Object.entries(portfolioKeys)) save(gameKey(key, id), portfolio[field]);
 }
-const initialPortfolio=savedPortfolio(game.id);
-let {holdings,flips,balances,legacyInvestmentGP,history,prefs}=initialPortfolio??portfolioDefaults;
-let selected=-1,busy=false,market=load(gameKey('market'),null),lastX=null,lastY=null;
-let chartEntries=[];
-let failedRefreshAt=null;
-let appUpdateCheck=null;
-const savedChartHoldingLimit=load('rs3-chart-holding-limit',null);
-let chartHoldingLimit=Number.isSafeInteger(savedChartHoldingLimit)&&savedChartHoldingLimit>=0?savedChartHoldingLimit:5;
-let catalog=load(gameKey('item-catalog'),null),catalogRequest=null,removed=null;
-let removedFlip=null,usingExample=!initialPortfolio;
-const gp=v=>Math.abs(v)>=1e9?(v/1e9).toFixed(2)+'B':Math.abs(v)>=1e6?(v/1e6).toFixed(2)+'M':Math.round(v).toLocaleString('en-US');
-const total=(items=holdings,positions=flips)=>holdingsValue(items)+tradingCapital(positions,market);
-const pct=(v,t)=>t?100*v/t:0;
-function status(message){
-  const line=$('status');
-  line.textContent=message;line.hidden=!message;
+const initialPortfolio = savedPortfolio(game.id);
+let { holdings, flips, balances, legacyInvestmentGP, history, prefs } = initialPortfolio ?? portfolioDefaults;
+let selected = -1, busy = false, market = load(gameKey('market'), null), lastX = null, lastY = null;
+let chartEntries = [];
+let failedRefreshAt = null;
+let appUpdateCheck = null;
+const savedChartHoldingLimit = load('rs3-chart-holding-limit', null);
+let chartHoldingLimit = Number.isSafeInteger(savedChartHoldingLimit) && savedChartHoldingLimit >= 0 ? savedChartHoldingLimit : 5;
+let catalog = load(gameKey('item-catalog'), null), catalogRequest = null, removed = null;
+let removedFlip = null, usingExample = !initialPortfolio;
+const gp = v => Math.abs(v) >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.round(v).toLocaleString('en-US');
+const total = (items = holdings, positions = flips) => holdingsValue(items) + tradingCapital(positions, market);
+const pct = (v, t) => t ? 100 * v / t : 0;
+function status(message) {
+  const line = $('status');
+  line.textContent = message; line.hidden = !message;
 }
-function snapshot(){
-  if(usingExample)return;
-  if(holdings.length||flips.length||history.length){
-    const d=new Date(),key=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-    history=history.filter(x=>x.date!==key).concat({date:key,value:total()}).slice(-730);
-    save(gameKey('history'),history);
+function snapshot() {
+  if (usingExample) return;
+  if (holdings.length || flips.length || history.length) {
+    const d = new Date(), key = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    history = history.filter(x => x.date !== key).concat({ date: key, value: total() }).slice(-730);
+    save(gameKey('history'), history);
   }
   queueBackup();
 }
-function renderMarketSummary(){
-  const {quoted,tracked}=marketQuoteCounts(holdings,flips,market);
-  const failed=failedRefreshAt!==null,checked=new Date(market?.at);
-  const summary=`${quoted} of ${tracked} quotes ${failed?'saved':'live'}`;
-  const line=$('lastMarketCheck');
-  if(Number.isFinite(checked.getTime())){
-    const time=document.createElement('time');
-    time.dateTime=checked.toISOString();time.textContent=checked.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
-    time.title=checked.toLocaleString();
-    line.replaceChildren(summary+' · Updated ',time);
-  }else line.textContent=summary+' · Not updated yet';
-  line.hidden=false;
+function renderMarketSummary() {
+  const { quoted, tracked } = marketQuoteCounts(holdings, flips, market);
+  const failed = failedRefreshAt !== null, checked = new Date(market?.at);
+  const summary = `${quoted} of ${tracked} quotes ${failed ? 'saved' : 'live'}`;
+  const line = $('lastMarketCheck');
+  if (Number.isFinite(checked.getTime())) {
+    const time = document.createElement('time');
+    time.dateTime = checked.toISOString(); time.textContent = checked.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    time.title = checked.toLocaleString();
+    line.replaceChildren(summary + ' · Updated ', time);
+  } else line.textContent = summary + ' · Not updated yet';
+  line.hidden = false;
 }
-function applyMarket(m,updates){
-  save(gameKey('market'),m);
-  market=m;
-  for(const [index,holding] of holdings.entries()){
-    const quote=updates[index];
-    if(!holding.automatic||!quote)continue;
-    const previousUnit=holding.unit;
-    holding.unit=quote.unit;holding.tradeTime=quote.time;holding.method=quote.method;
-    updateEditorPrice(index,previousUnit,holding);
+function applyMarket(m, updates) {
+  save(gameKey('market'), m);
+  market = m;
+  for (const [index, holding] of holdings.entries()) {
+    const quote = updates[index];
+    if (!holding.automatic || !quote) continue;
+    const previousUnit = holding.unit;
+    holding.unit = quote.unit; holding.tradeTime = quote.time; holding.method = quote.method;
+    updateEditorPrice(index, previousUnit, holding);
   }
-  if(!usingExample)save(gameKey('holdings'),holdings);
-  snapshot();render();
+  if (!usingExample) save(gameKey('holdings'), holdings);
+  snapshot(); render();
 }
-const normalize=s=>String(s).toLowerCase().replace(/3rd/g,'third').replace(/[^a-z0-9]/g,'');
-const tradeTimeFormat=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
-async function wiki(path){const r=await fetch('https://prices.runescape.wiki/api/v2/'+game.market+path,{headers:{Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Wiki HTTP '+r.status);return r.json();}
-async function refresh(){
+const normalize = s => String(s).toLowerCase().replace(/3rd/g, 'third').replace(/[^a-z0-9]/g, '');
+const tradeTimeFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+async function wiki(path) { const r = await fetch('https://prices.runescape.wiki/api/v2/' + game.market + path, { headers: { Accept: 'application/json', 'Api-User-Agent': 'rs3-wealth-tracker - RS3/OSRS portfolio valuation (+https://github.com/nwturner1/rs3-wealth-tracker)' }, cache: 'no-store', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw Error('Wiki HTTP ' + r.status); return r.json(); }
+async function refresh() {
   checkForAppUpdate();
-  if(busy)return;
-  if(!holdings.length&&!flips.length){renderTrades();status('Add an item under Holdings or Flipping to check prices');return;}
-  busy=true;$('refresh').disabled=true;status('Checking Wiki prices…');
-  try{
-    const latest=(await wiki('/latest')).data;
-    if(!latest||typeof latest!=='object'||Array.isArray(latest))throw Error('Unexpected price response');
-    const itemTrades={},now=Date.now()/1000;
-    for(const [id,raw] of Object.entries(latest)){
-      const trades=reportedTrades(raw,now);
-      if(trades.length)itemTrades[id]=trades;
+  if (busy) return;
+  if (!holdings.length && !flips.length) { renderTrades(); status('Add an item under Holdings or Flipping to check prices'); return; }
+  busy = true; document.documentElement.dataset.refreshing = 'true'; status('Checking Wiki prices…');
+  try {
+    const latest = (await wiki('/latest')).data;
+    if (!latest || typeof latest !== 'object' || Array.isArray(latest)) throw Error('Unexpected price response');
+    const itemTrades = {}, now = Date.now() / 1000;
+    for (const [id, raw] of Object.entries(latest)) {
+      const trades = reportedTrades(raw, now);
+      if (trades.length) itemTrades[id] = trades;
     }
-    const updates=holdingPriceUpdates(holdings,itemTrades,now);
-    const nextMarket={at:Date.now(),itemTrades};
-    const projected=holdings.reduce((s,h,index)=>s+(updates[index]?.unit??h.unit)*h.quantity,0)+tradingCapital(flips,nextMarket);
-    if(!Number.isSafeInteger(projected))throw Error('Updated total too large');
-    applyMarket(nextMarket,updates);updateFlipPrices();renderTrades();
-    failedRefreshAt=null;status('');
-  }catch(e){
-    failedRefreshAt=Date.now();
-    status('Live prices unavailable · try Refresh again');
-    $('tradeStatus').textContent='Refresh failed. Showing saved reports, if available.';
-  }finally{
-    renderMarketSummary();renderHoldingQuoteStatus();busy=false;$('refresh').disabled=false;
+    const updates = holdingPriceUpdates(holdings, itemTrades, now);
+    const nextMarket = { at: Date.now(), itemTrades };
+    const projected = holdings.reduce((s, h, index) => s + (updates[index]?.unit ?? h.unit) * h.quantity, 0) + tradingCapital(flips, nextMarket);
+    if (!Number.isSafeInteger(projected)) throw Error('Updated total too large');
+    applyMarket(nextMarket, updates); updateFlipPrices(); renderTrades();
+    failedRefreshAt = null; status('');
+  } catch (e) {
+    failedRefreshAt = Date.now();
+    status('Live prices unavailable · try refreshing again');
+    $('tradeStatus').textContent = 'Refresh failed. Showing saved reports, if available.';
+  } finally {
+    renderMarketSummary(); renderHoldingQuoteStatus(); busy = false; document.documentElement.dataset.refreshing = 'false';
   }
 }
-function openPortfolio(){
-  const firstOpen=$('app').hidden;
-  $('app').hidden=false;$('refresh').disabled=busy;
-  render();renderEditor();renderFlips();renderTrades();renderMarketSummary();snapshot();renderHistory();
-  status(usingExample?'':'Portfolio saved on this device · tap Refresh to check prices');
-  if(firstOpen)queueMicrotask(refresh);
+function openPortfolio() {
+  const firstOpen = $('app').hidden;
+  $('app').hidden = false;
+  render(); renderEditor(); renderFlips(); renderTrades(); renderMarketSummary(); snapshot(); renderHistory();
+  status(usingExample ? '' : 'Portfolio saved on this device');
+  if (firstOpen) queueMicrotask(refresh);
 }
-async function itemCatalog(){
-  if(catalog?.items?.length&&Date.now()-catalog.at<86400000)return catalog.items;
-  if(!catalogRequest)catalogRequest=(async()=>{
-    try{
-      const items=await wiki('/mapping');
-      if(!Array.isArray(items))throw Error('Unexpected item catalog');
-      catalog={at:Date.now(),items:[{id:995,name:'Coins'},...items.filter(x=>Number.isSafeInteger(x.id)&&x.id>0&&x.id!==995&&typeof x.name==='string').map(({id,name})=>({id,name}))]};
-      save(gameKey('item-catalog'),catalog);return catalog.items;
-    }catch(e){if(catalog?.items?.length)return catalog.items;throw e;}
-    finally{catalogRequest=null;}
+async function itemCatalog() {
+  if (catalog?.items?.length && Date.now() - catalog.at < 86400000) return catalog.items;
+  if (!catalogRequest) catalogRequest = (async () => {
+    try {
+      const items = await wiki('/mapping');
+      if (!Array.isArray(items)) throw Error('Unexpected item catalog');
+      catalog = { at: Date.now(), items: [{ id: 995, name: 'Coins' }, ...items.filter(x => Number.isSafeInteger(x.id) && x.id > 0 && x.id !== 995 && typeof x.name === 'string').map(({ id, name }) => ({ id, name }))] };
+      save(gameKey('item-catalog'), catalog); return catalog.items;
+    } catch (e) { if (catalog?.items?.length) return catalog.items; throw e; }
+    finally { catalogRequest = null; }
   })();
   return catalogRequest;
 }
-async function searchItems(view){
-  const isFlip=view==='flipping';
-  const input=$(isFlip?'flipSearch':'itemSearch');
-  const box=$(isFlip?'flipSearchResults':'searchResults');
-  const message=$(isFlip?'flipSearchStatus':'searchStatus');
-  const query=input.value.trim();box.replaceChildren();
-  const term=normalize(query),isId=/^\d+$/.test(query);
-  if(!isId&&term.length<2){message.textContent='Enter at least two characters, or an item ID.';return;}
-  message.textContent='Searching item catalog…';
-  try{
-    const items=await itemCatalog();
-    if(input.value.trim()!==query)return;
-    const matches=items.filter(x=>(!isFlip||x.id!==995)&&(isId?x.id===Number(query):normalize(x.name).includes(term))).sort((a,b)=>Number(normalize(b.name)===term)-Number(normalize(a.name)===term)||a.name.localeCompare(b.name));
-    const tracked=isFlip?flips:holdings;
-    const invested=addToInvestments();
-    const destination=invested?'Invested':'Owned';
+async function searchItems(view) {
+  const isFlip = view === 'flipping';
+  const input = $(isFlip ? 'flipSearch' : 'itemSearch');
+  const box = $(isFlip ? 'flipSearchResults' : 'searchResults');
+  const message = $(isFlip ? 'flipSearchStatus' : 'searchStatus');
+  const query = input.value.trim(); box.replaceChildren();
+  const term = normalize(query), isId = /^\d+$/.test(query);
+  if (!isId && term.length < 2) { message.textContent = 'Enter at least two characters, or an item ID.'; return; }
+  message.textContent = 'Searching item catalog…';
+  try {
+    const items = await itemCatalog();
+    if (input.value.trim() !== query) return;
+    const matches = items.filter(x => (!isFlip || x.id !== 995) && (isId ? x.id === Number(query) : normalize(x.name).includes(term))).sort((a, b) => Number(normalize(b.name) === term) - Number(normalize(a.name) === term) || a.name.localeCompare(b.name));
+    const tracked = isFlip ? flips : holdings;
+    const invested = addToInvestments();
+    const destination = invested ? 'Invested' : 'Owned';
     box.replaceChildren();
-    message.textContent=matches.length?`${Math.min(matches.length,20)} of ${matches.length} matches`:'No matching items.';
-    for(const item of matches.slice(0,20)){
-      const row=document.createElement('div'),button=document.createElement('button');row.className='search-result';
-      button.type='button';button.disabled=isFlip?tracked.some(h=>h.id===item.id):hasHolding(tracked,item.id,invested);
-      button.textContent=button.disabled?'Tracked':isFlip?'Add':'Add to '+destination;
-      button.setAttribute('aria-label',(button.disabled?'Tracked ':'Add ')+item.name+(isFlip?'':' to '+destination));
-      button.onclick=()=>{
-        if(!button.isConnected)return;
-        if(isFlip)addFlip(item);else addItem(item,invested);
+    message.textContent = matches.length ? `${Math.min(matches.length, 20)} of ${matches.length} matches` : 'No matching items.';
+    for (const item of matches.slice(0, 20)) {
+      const row = document.createElement('div'), button = document.createElement('button'); row.className = 'search-result';
+      button.type = 'button'; button.disabled = isFlip ? tracked.some(h => h.id === item.id) : hasHolding(tracked, item.id, invested);
+      button.textContent = button.disabled ? 'Tracked' : isFlip ? 'Add' : 'Add to ' + destination;
+      button.setAttribute('aria-label', (button.disabled ? 'Tracked ' : 'Add ') + item.name + (isFlip ? '' : ' to ' + destination));
+      button.onclick = () => {
+        if (!button.isConnected) return;
+        if (isFlip) addFlip(item); else addItem(item, invested);
       };
-      row.append(itemLabel(item),button);box.append(row);
+      row.append(itemLabel(item), button); box.append(row);
     }
-  }catch(e){if(input.value.trim()===query)message.textContent='Item search unavailable. Try Search again when online. ('+e.message+')';}
+  } catch (e) { if (input.value.trim() === query) message.textContent = 'Item search unavailable. Try Search again when online. (' + e.message + ')'; }
 }
-function itemLabel(item){
-  const tradeable=item.id!==995;
-  const label=document.createElement(tradeable?'a':'span'),icon=document.createElement('span'),image=document.createElement('img'),name=document.createElement('span');
-  label.className='item-label';
-  if(tradeable){
-    label.href='https://prices.runescape.wiki/'+game.market+'/item/'+item.id;
-    label.target='_blank';label.rel='noopener noreferrer';
+function itemLabel(item) {
+  const tradeable = item.id !== 995;
+  const label = document.createElement(tradeable ? 'a' : 'span'), icon = document.createElement('span'), image = document.createElement('img'), name = document.createElement('span');
+  label.className = 'item-label';
+  if (tradeable) {
+    label.href = 'https://prices.runescape.wiki/' + game.market + '/item/' + item.id;
+    label.target = '_blank'; label.rel = 'noopener noreferrer';
   }
-  icon.className='item-icon';icon.setAttribute('aria-hidden','true');
-  image.alt='';image.width=28;image.height=28;image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';
-  image.onload=()=>icon.classList.add('loaded');
-  image.onerror=()=>image.remove();
-  image.src='https://secure.runescape.com/m=itemdb_'+game.iconMarket+'/obj_sprite.gif?id='+item.id;
-  name.textContent=item.name;icon.append(image);label.append(icon,name);
+  icon.className = 'item-icon'; icon.setAttribute('aria-hidden', 'true');
+  image.alt = ''; image.width = 28; image.height = 28; image.loading = 'lazy'; image.decoding = 'async'; image.referrerPolicy = 'no-referrer';
+  image.onload = () => icon.classList.add('loaded');
+  image.onerror = () => image.remove();
+  image.src = 'https://secure.runescape.com/m=itemdb_' + game.iconMarket + '/obj_sprite.gif?id=' + item.id;
+  name.textContent = item.name; icon.append(image); label.append(icon, name);
   return label;
 }
-function editedHoldings(){
-  const copy=holdings.map((h,i)=>{
-    const quantity=Number(document.querySelector(`[data-q="${i}"]`).value),unit=h.id===995?1:Number(document.querySelector(`[data-u="${i}"]`).value);
-    if(!Number.isSafeInteger(quantity)||quantity<0||!Number.isSafeInteger(unit)||unit<0||!Number.isSafeInteger(quantity*unit))throw Error('Use nonnegative whole GP and quantities');
-    return {...h,quantity,unit,automatic:h.id!==995&&!!document.querySelector(`[data-a="${i}"]`)?.checked};
+function editedHoldings() {
+  const copy = holdings.map((h, i) => {
+    const quantity = Number(document.querySelector(`[data-q="${i}"]`).value), unit = h.id === 995 ? 1 : Number(document.querySelector(`[data-u="${i}"]`).value);
+    if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(unit) || unit < 0 || !Number.isSafeInteger(quantity * unit)) throw Error('Use nonnegative whole GP and quantities');
+    return { ...h, quantity, unit, automatic: h.id !== 995 && !!document.querySelector(`[data-a="${i}"]`)?.checked };
   });
-  if(!Number.isSafeInteger(total(copy)))throw Error('Total too large');
+  if (!Number.isSafeInteger(total(copy))) throw Error('Total too large');
   return copy;
 }
-function savePortfolioData(){
-  save(gameKey('legacy-investment-gp'),legacyInvestmentGP);
-  save(gameKey('holdings'),holdings);save(gameKey('balances'),balances);
-  if(usingExample){
-    save(gameKey('flips'),flips);save(gameKey('history'),history);save(gameKey('prefs'),prefs);
-    usingExample=false;$('exampleNotice').hidden=true;
+function savePortfolioData() {
+  save(gameKey('legacy-investment-gp'), legacyInvestmentGP);
+  save(gameKey('holdings'), holdings); save(gameKey('balances'), balances);
+  if (usingExample) {
+    save(gameKey('flips'), flips); save(gameKey('history'), history); save(gameKey('prefs'), prefs);
+    usingExample = false; $('exampleNotice').hidden = true;
   }
 }
-function savePortfolio(){savePortfolioData();snapshot();render();renderTrades();renderMarketSummary();}
-function addItem(item,invested){
-  try{
-    if(hasHolding(holdings,item.id,invested))return;
-    holdings=editedHoldings();
-    const automatic=item.id!==995;
-    const trade=automatic?cachedTrades(item.id,market)[0]:null;
-    const q=priceFromTrade(trade);
-    const holding={id:item.id,name:item.name,category:invested?INVESTMENTS:ownedCategory(item.id,game.id),quantity:1,unit:automatic?(q?.unit??0):1,automatic};
-    if(!Number.isSafeInteger(total()+holding.unit))throw Error('Total too large');
-    if(q){holding.tradeTime=q.time;holding.method=q.method;}
-    holdings.push(holding);
-    savePortfolio();renderEditor();
-    const destination=$('holdingDestination');
-    if(destination)destination.value='invested';
+function savePortfolio() { savePortfolioData(); snapshot(); render(); renderTrades(); renderMarketSummary(); }
+function addItem(item, invested) {
+  try {
+    if (hasHolding(holdings, item.id, invested)) return;
+    holdings = editedHoldings();
+    const automatic = item.id !== 995;
+    const trade = automatic ? cachedTrades(item.id, market)[0] : null;
+    const q = priceFromTrade(trade);
+    const holding = { id: item.id, name: item.name, category: invested ? INVESTMENTS : ownedCategory(item.id, game.id), quantity: 1, unit: automatic ? (q?.unit ?? 0) : 1, automatic };
+    if (!Number.isSafeInteger(total() + holding.unit)) throw Error('Total too large');
+    if (q) { holding.tradeTime = q.time; holding.method = q.method; }
+    holdings.unshift(holding);
+    savePortfolio(); renderEditor();
+    showHoldingGroup(invested ? 'invested' : 'owned');
     searchItems('holdings');
-    status(item.name+' added to '+(invested?'Invested':'Owned')+' · '+(automatic&&!trade?'no Wiki price in the last refresh':'quantity 1'));
-  }catch(e){status(e.message);}
+    status(item.name + ' added to ' + (invested ? 'Invested' : 'Owned') + ' · ' + (automatic && !trade ? 'no Wiki price in the last refresh' : 'quantity 1'));
+  } catch (e) { status(e.message); }
 }
-function moveHolding(index){
-  try{
-    const copy=editedHoldings(),item=copy[index],invested=!isInvested(item),destination=invested?'Invested':'Owned';
-    if(hasHolding(copy,item.id,invested))throw Error(item.name+' is already in '+destination+'. Edit the two quantities to reallocate it.');
-    if(invested){
-      item.ownedCategory=item.category;item.category=INVESTMENTS;
-    }else{
-      item.category=item.ownedCategory??ownedCategory(item.id,game.id);delete item.ownedCategory;
+function moveHolding(index) {
+  try {
+    const copy = editedHoldings(), item = copy[index], invested = !isInvested(item), destination = invested ? 'Invested' : 'Owned';
+    if (hasHolding(copy, item.id, invested)) throw Error(item.name + ' is already in ' + destination + '. Edit the two quantities to reallocate it.');
+    if (invested) {
+      item.ownedCategory = item.category; item.category = INVESTMENTS;
+    } else {
+      item.category = item.ownedCategory ?? ownedCategory(item.id, game.id); delete item.ownedCategory;
     }
-    holdings=copy;savePortfolio();renderEditor();searchItems('holdings');
-    status(item.name+' moved to '+destination);
-  }catch(e){status(e.message);}
+    holdings = copy; savePortfolio(); renderEditor(); searchItems('holdings');
+    status(item.name + ' moved to ' + destination);
+  } catch (e) { status(e.message); }
 }
-function removeItem(index){
-  try{holdings=editedHoldings();removed={item:holdings[index],index};holdings.splice(index,1);savePortfolio();renderEditor();searchItems('holdings');$('undoRemove').hidden=false;status(removed.item.name+' removed');}catch(e){status(e.message);}
+function removeItem(index) {
+  try { holdings = editedHoldings(); removed = { item: holdings[index], index }; holdings.splice(index, 1); savePortfolio(); renderEditor(); searchItems('holdings'); $('undoRemove').hidden = false; status(removed.item.name + ' removed'); } catch (e) { status(e.message); }
 }
-function editedFlips(){
-  return readFlips(flips.map((item,i)=>{
-    const input=$('flipEditor').children[i].querySelector('input');
-    if(!input.validity.valid)throw Error('Use nonnegative whole quantities for active flips');
-    return {...item,quantity:input.value===''?0:input.valueAsNumber};
+function editedFlips() {
+  return readFlips(flips.map((item, i) => {
+    const input = $('flipEditor').children[i].querySelector('input');
+    if (!input.validity.valid) throw Error('Use nonnegative whole quantities for active flips');
+    return { ...item, quantity: input.value === '' ? 0 : input.valueAsNumber };
   }));
 }
-function saveFlips(positions){
-  if(!Number.isSafeInteger(total(holdings,positions)))throw Error('Total too large');
-  flips=positions;
-  if(usingExample)savePortfolioData();
-  save(gameKey('flips'),flips);
-  snapshot();render();renderTrades();renderMarketSummary();
+function saveFlips(positions) {
+  if (!Number.isSafeInteger(total(holdings, positions))) throw Error('Total too large');
+  flips = positions;
+  if (usingExample) savePortfolioData();
+  save(gameKey('flips'), flips);
+  snapshot(); render(); renderTrades(); renderMarketSummary();
 }
-function addFlip(item){
-  if(flips.some(flip=>flip.id===item.id))return;
-  try{
-    const positions=editedFlips();
-    positions.push({id:item.id,name:item.name,quantity:1,buy:null,target:null});
-    saveFlips(positions);renderFlips();searchItems('flipping');
-    status(item.name+' added to active flips');
-  }catch(e){status(e.message);}
+function addFlip(item) {
+  if (flips.some(flip => flip.id === item.id)) return;
+  try {
+    const positions = editedFlips();
+    positions.unshift({ id: item.id, name: item.name, quantity: 1, buy: null, target: null });
+    saveFlips(positions); renderFlips(); searchItems('flipping');
+    status(item.name + ' added to active flips');
+  } catch (e) { status(e.message); }
 }
-function removeFlip(index){
-  try{
-    const positions=editedFlips();
-    const [item]=positions.splice(index,1);
+function removeFlip(index) {
+  try {
+    const positions = editedFlips();
+    const [item] = positions.splice(index, 1);
     saveFlips(positions);
-    removedFlip={item,index};
-    renderFlips();searchItems('flipping');
-    status(item.name+' removed from active flips');
-  }catch(e){status(e.message);}
+    removedFlip = { item, index };
+    renderFlips(); searchItems('flipping');
+    status(item.name + ' removed from active flips');
+  } catch (e) { status(e.message); }
 }
-function renderFlips(){
-  const box=$('flipEditor');box.replaceChildren();
-  $('saveFlips').hidden=!flips.length;
-  $('undoFlipRemove').hidden=!removedFlip;
-  if(!flips.length){
-    const empty=document.createElement('p');empty.className='muted';empty.textContent='No active flips. Search above to add one.';box.append(empty);
+function reorderItems(type, from, to) {
+  try {
+    const items = type === 'flip' ? editedFlips() : editedHoldings();
+    items.splice(to, 0, items.splice(from, 1)[0]);
+    if (type === 'flip') { saveFlips(items); renderFlips(); }
+    else { holdings = items; savePortfolio(); renderEditor(); }
+    status('Item order saved locally');
+    return true;
+  } catch (error) { status(error.message); return false; }
+}
+function addReorderHandle(row, index, type, name) {
+  row.dataset.orderIndex = index;
+  const handle = document.createElement('button');
+  handle.type = 'button'; handle.className = 'reorder-handle'; handle.innerHTML = '&#8597;';
+  handle.setAttribute('aria-label', 'Reorder ' + name); handle.title = 'Drag to reorder, or use the up and down arrow keys';
+  row.querySelector('.holding-heading').prepend(handle);
+  let pointer = null, target = null, ghost = null, startX = 0, startY = 0;
+  function clear() { row.classList.remove('dragging'); target?.classList.remove('drop-target'); ghost?.remove(); pointer = null; target = null; ghost = null; }
+  handle.onpointerdown = event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    pointer = event.pointerId; startX = event.clientX; startY = event.clientY; handle.setPointerCapture(pointer);
+  };
+  handle.onpointermove = event => {
+    if (pointer !== event.pointerId) return;
+    if (!ghost && Math.hypot(event.clientX - startX, event.clientY - startY) < 6) return;
+    if (!ghost) {
+      ghost = document.createElement('div'); ghost.className = 'reorder-ghost'; ghost.textContent = name;
+      ghost.setAttribute('aria-hidden', 'true'); document.body.append(ghost); row.classList.add('dragging');
+    }
+    ghost.style.left = Math.max(12, Math.min(event.clientX + 16, innerWidth - ghost.offsetWidth - 12)) + 'px';
+    const ghostY = event.pointerType === 'touch' ? event.clientY - ghost.offsetHeight - 16 : event.clientY + 16;
+    ghost.style.top = Math.max(12, Math.min(ghostY, innerHeight - ghost.offsetHeight - 12)) + 'px';
+    const candidate = document.elementFromPoint(event.clientX, event.clientY)?.closest('.holding');
+    target?.classList.remove('drop-target');
+    target = candidate !== row && candidate?.parentElement === row.parentElement ? candidate : null;
+    target?.classList.add('drop-target');
+  };
+  handle.onpointerup = event => {
+    if (pointer !== event.pointerId) return;
+    const to = target?.dataset.orderIndex; clear();
+    if (to !== undefined) reorderItems(type, index, Number(to));
+  };
+  handle.onpointercancel = clear;
+  handle.onlostpointercapture = clear;
+  handle.onkeydown = event => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const sibling = event.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+    if (!sibling?.dataset.orderIndex) return;
+    const parent = row.parentElement, to = Number(sibling.dataset.orderIndex);
+    if (reorderItems(type, index, to)) parent.querySelector(`[data-order-index="${to}"] .reorder-handle`)?.focus();
+  };
+}
+function renderFlips() {
+  const box = $('flipEditor'); box.replaceChildren();
+  $('saveFlips').hidden = !flips.length;
+  $('undoFlipRemove').hidden = !removedFlip;
+  if (!flips.length) {
+    const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = 'No active flips. Search above to add one.'; box.append(empty);
   }
-  flips.forEach((flip,index)=>{
-    const row=document.createElement('div'),heading=document.createElement('div'),remove=document.createElement('button');
-    row.className='holding flip-row';heading.className='holding-heading';
-    remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+flip.name);remove.onclick=()=>removeFlip(index);
-    heading.append(itemLabel(flip),remove);row.append(heading);
-    row.insertAdjacentHTML('beforeend',`<div class="fields flip-fields">
+  flips.forEach((flip, index) => {
+    const row = document.createElement('div'), heading = document.createElement('div'), remove = document.createElement('button');
+    row.className = 'holding flip-row'; heading.className = 'holding-heading';
+    remove.type = 'button'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', 'Remove ' + flip.name); remove.onclick = () => removeFlip(index);
+    heading.append(itemLabel(flip), remove); row.append(heading);
+    row.insertAdjacentHTML('beforeend', `<div class="fields flip-fields">
       <label class="flip-quantity">Quantity<input type="number" min="0" step="1" value="${flip.quantity}"></label>
       <dl class="quote-details">
         <div><dt class="muted">Latest instant sell</dt><dd data-trade-side="Instant sell"></dd></div>
         <div><dt class="muted">Latest instant buy</dt><dd data-trade-side="Instant buy"></dd></div>
       </dl>
     </div>`);
-    box.append(row);
+    box.append(row); addReorderHandle(row, index, 'flip', flip.name);
   });
   updateFlipPrices();
 }
-function updateFlipPrices(){
-  const rows=$('flipEditor').children;
-  flips.forEach((flip,index)=>{
-    const trades=cachedTrades(flip.id,market);
-    for(const price of rows[index].querySelectorAll('[data-trade-side]')){
-      const trade=trades.find(trade=>trade.side===price.dataset.tradeSide);
-      price.textContent=trade?trade.unit.toLocaleString('en-US')+' GP':'Unavailable';
+function updateFlipPrices() {
+  const rows = $('flipEditor').children;
+  flips.forEach((flip, index) => {
+    const trades = cachedTrades(flip.id, market);
+    for (const price of rows[index].querySelectorAll('[data-trade-side]')) {
+      const trade = trades.find(trade => trade.side === price.dataset.tradeSide);
+      price.textContent = trade ? trade.unit.toLocaleString('en-US') + ' GP' : 'Unavailable';
     }
   });
 }
-function renderTrades(){
-  $('tradeStatus').textContent=market?.at?`Last checked ${new Date(market.at).toLocaleString()}`:'Tap Refresh to check for recent trades.';
-  renderTradeGroup('flip',flips,'No active flips. Add an item under Flipping.');
-  renderTradeGroup('holding',holdings,'No items tracked under Holdings.');
+function renderTrades() {
+  $('tradeStatus').textContent = market?.at ? `Last checked ${new Date(market.at).toLocaleString()}` : 'Refresh the page to check for recent trades.';
+  renderTradeGroup('flip', flips, 'No active flips. Add an item under Flipping.');
+  renderTradeGroup('holding', holdings, 'No items tracked under Holdings.');
 }
-function renderTradeGroup(group,items,empty){
-  const box=$(group+'TradeRows');box.replaceChildren();
-  const names=new Map(items.map(item=>[item.id,item]));
-  const reports=recentTrades(names.keys(),market);
-  $(group+'TradeStatus').textContent=!items.length?empty:reports.length?'':'No saved trades at 1,000 GP or more per item.';
-  $(group+'TradeStatus').hidden=reports.length>0;
-  box.hidden=!reports.length;
-  for(const report of reports){
-    const row=document.createElement('li'),date=new Date(report.time*1000);
-    row.className='trade-report';
+function renderTradeGroup(group, items, empty) {
+  const box = $(group + 'TradeRows'); box.replaceChildren();
+  const names = new Map(items.map(item => [item.id, item]));
+  const reports = recentTrades(names.keys(), market);
+  $(group + 'TradeStatus').textContent = !items.length ? empty : reports.length ? '' : 'No saved trades at 1,000 GP or more per item.';
+  $(group + 'TradeStatus').hidden = reports.length > 0;
+  box.hidden = !reports.length;
+  for (const report of reports) {
+    const row = document.createElement('li'), date = new Date(report.time * 1000);
+    row.className = 'trade-report';
     row.append(itemLabel(names.get(report.id)));
-    row.insertAdjacentHTML('beforeend',`<dl class="quote-details">
+    row.insertAdjacentHTML('beforeend', `<dl class="quote-details">
       <div><dt class="muted"></dt><dd></dd></div>
       <div><dt class="muted">Reported time</dt><dd><time></time></dd></div>
     </dl>`);
-    row.querySelector('dt').textContent=report.side;
-    row.querySelector('dd').textContent=report.unit.toLocaleString('en-US')+' GP';
-    const time=row.querySelector('time');
-    time.dateTime=date.toISOString();time.textContent=tradeTimeFormat.format(date);
+    row.querySelector('dt').textContent = report.side;
+    row.querySelector('dd').textContent = report.unit.toLocaleString('en-US') + ' GP';
+    const time = row.querySelector('time');
+    time.dateTime = date.toISOString(); time.textContent = tradeTimeFormat.format(date);
     box.append(row);
   }
 }
-function highlight(i){
-  const entry=chartEntries[i],t=total();
-  document.querySelectorAll('#pie .slice').forEach(slice=>slice.classList.toggle('muted',!!entry&&Number(slice.dataset.i)!==i));
-  document.querySelectorAll('#legend .row').forEach(row=>row.classList.toggle('active',Number(row.dataset.i)===i));
-  $('centerValue').textContent=entry?pct(entry.value,t).toFixed(1)+'%':gp(t);
-  $('centerLabel').textContent=entry?entry.label:'Total wealth';
-  $('centerGP').textContent=entry?gp(entry.value)+' GP':'GP';
-  $('chartSelection').hidden=!entry;
+function highlight(i) {
+  const entry = chartEntries[i], t = total();
+  document.querySelectorAll('#pie .slice').forEach(slice => slice.classList.toggle('muted', !!entry && Number(slice.dataset.i) !== i));
+  document.querySelectorAll('#legend .row').forEach(row => row.classList.toggle('active', Number(row.dataset.i) === i));
+  $('centerValue').textContent = entry ? pct(entry.value, t).toFixed(1) + '%' : gp(t);
+  $('centerLabel').textContent = entry ? entry.label : 'Total wealth';
+  $('centerGP').textContent = entry ? gp(entry.value) + ' GP' : 'GP';
+  $('chartSelection').hidden = !entry;
 }
-function toggleSelection(i){
-  selected=selected===i?-1:i;
+function toggleSelection(i) {
+  selected = selected === i ? -1 : i;
   highlight(selected);
 }
-function clearSelection(){
-  selected=-1;
+function clearSelection() {
+  selected = -1;
   highlight(selected);
 }
-function interact(el,i){
-  el.dataset.i=i;el.setAttribute('tabindex','0');el.setAttribute('role','button');
-  el.addEventListener('pointermove',e=>{
-    if(e.pointerType==='mouse'&&(e.movementX||e.movementY||(lastX!==null&&(lastX!==e.clientX||lastY!==e.clientY))))highlight(i);
-    lastX=e.clientX;lastY=e.clientY;
+function interact(el, i) {
+  el.dataset.i = i; el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button');
+  el.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' && (e.movementX || e.movementY || (lastX !== null && (lastX !== e.clientX || lastY !== e.clientY)))) highlight(i);
+    lastX = e.clientX; lastY = e.clientY;
   });
-  el.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')highlight(selected);});
-  el.addEventListener('click',()=>toggleSelection(i));
-  el.addEventListener('keydown',e=>{
-    if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleSelection(i);}
-    if(e.key==='Escape')clearSelection();
+  el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') highlight(selected); });
+  el.addEventListener('click', () => toggleSelection(i));
+  el.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSelection(i); }
+    if (e.key === 'Escape') clearSelection();
   });
-  el.addEventListener('blur',()=>{if(selected<0)highlight(-1);});
+  el.addEventListener('blur', () => { if (selected < 0) highlight(-1); });
 }
-function render(){
-  const values=portfolioValues(holdings,tradingCapital(flips,market),game.id),t=values.total;
-  $('totalWealth').textContent=gp(t)+' GP';
-  const svg=$('pie'),legend=$('legend'),ns='http://www.w3.org/2000/svg';
-  chartEntries=buildChartEntries(holdings,values,chartHoldingLimit,game.id);
-  svg.replaceChildren();legend.replaceChildren();
-  let angle=-Math.PI/2;
-  const point=(r,x)=>[170+r*Math.cos(x),170+r*Math.sin(x)].join(' ');
-  chartEntries.forEach(({label,value,color,details,group},i)=>{
-    const sweep=value/t*Math.PI*2,gap=Math.min(.009,sweep/4),start=angle+gap,end=angle+sweep-gap;
-    const largeArc=end-start>Math.PI?1:0,percent=pct(value,t).toFixed(1)+'%';
-    const slice=document.createElementNS(ns,'path');
-    slice.setAttribute('d',['M',point(150,start),'A 150 150 0',largeArc,'1',point(150,end),'L',point(87,end),'A 87 87 0',largeArc,'0',point(87,start),'Z'].join(' '));
-    slice.setAttribute('fill',color);
-    slice.setAttribute('class','slice');
-    slice.setAttribute('aria-label',[label,gp(value),'GP',percent].join(' '));
-    interact(slice,i);svg.append(slice);
-    angle+=sweep;
+function render() {
+  const values = portfolioValues(holdings, tradingCapital(flips, market), game.id), t = values.total;
+  $('totalWealth').textContent = gp(t) + ' GP';
+  const svg = $('pie'), legend = $('legend'), ns = 'http://www.w3.org/2000/svg';
+  chartEntries = buildChartEntries(holdings, values, chartHoldingLimit, game.id);
+  svg.replaceChildren(); legend.replaceChildren();
+  let angle = -Math.PI / 2;
+  const point = (r, x) => [170 + r * Math.cos(x), 170 + r * Math.sin(x)].join(' ');
+  chartEntries.forEach(({ label, value, color, details, group }, i) => {
+    const sweep = value / t * Math.PI * 2, gap = Math.min(.009, sweep / 4), start = angle + gap, end = angle + sweep - gap;
+    const largeArc = end - start > Math.PI ? 1 : 0, percent = pct(value, t).toFixed(1) + '%';
+    const slice = document.createElementNS(ns, 'path');
+    slice.setAttribute('d', ['M', point(150, start), 'A 150 150 0', largeArc, '1', point(150, end), 'L', point(87, end), 'A 87 87 0', largeArc, '0', point(87, start), 'Z'].join(' '));
+    slice.setAttribute('fill', color);
+    slice.setAttribute('class', 'slice');
+    slice.setAttribute('aria-label', [label, gp(value), 'GP', percent].join(' '));
+    interact(slice, i); svg.append(slice);
+    angle += sweep;
 
-    const row=document.createElement('div');
-    row.className='row';
-    row.innerHTML='<span class="dot"></span><span class="legend-label"></span><span class="amount"></span><span class="pct"></span>';
-    const [dot,name,amount,share]=row.children;
-    dot.style.background=color;name.textContent=label;amount.textContent=gp(value);share.textContent=percent;
-    if(group==='owned'){
-      const index=holdings.findIndex(item=>!isInvested(item)&&item.name===label&&item.unit*item.quantity===value);
-      if(index>=0)row.dataset.quoteHoldingIndex=index;
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<span class="dot"></span><span class="legend-label"></span><span class="amount"></span><span class="pct"></span>';
+    const [dot, name, amount, share] = row.children;
+    dot.style.background = color; name.textContent = label; amount.textContent = gp(value); share.textContent = percent;
+    if (group === 'owned') {
+      const index = holdings.findIndex(item => !isInvested(item) && item.name === label && item.unit * item.quantity === value);
+      if (index >= 0) row.dataset.quoteHoldingIndex = index;
     }
-    if(details?.length){
-      const summary=document.createElement('span');
-      summary.className='legend-details muted';
-      for(const item of details){
-        const line=document.createElement('span'),itemName=document.createElement('span'),itemAmount=document.createElement('span');
-        itemName.textContent=item.label;itemAmount.textContent=gp(item.value);
-        const index=holdings.findIndex(holding=>isInvested(holding)===(label==='Investments')&&holding.name===item.label&&holding.unit*holding.quantity===item.value);
-        if(index>=0)line.dataset.quoteHoldingIndex=index;
-        line.append(itemName,itemAmount);summary.append(line);
+    if (details?.length) {
+      const summary = document.createElement('span');
+      summary.className = 'legend-details muted';
+      for (const item of details) {
+        const line = document.createElement('span'), itemName = document.createElement('span'), itemAmount = document.createElement('span');
+        itemName.textContent = item.label; itemAmount.textContent = gp(item.value);
+        const index = holdings.findIndex(holding => isInvested(holding) === (label === 'Investments') && holding.name === item.label && holding.unit * holding.quantity === item.value);
+        if (index >= 0) line.dataset.quoteHoldingIndex = index;
+        line.append(itemName, itemAmount); summary.append(line);
       }
       row.append(summary);
     }
-    interact(row,i);legend.append(row);
+    interact(row, i); legend.append(row);
   });
   clearSelection();
   renderHoldingQuoteStatus();
-  $('tradingCapital').textContent=gp(values.trading)+' GP';
-  const stats=[['Total wealth',t],['Owned items',values.owned],['Cash & trading',values.cash+values.trading],['Investments',values.investments]];
-  $('metrics').innerHTML=stats.map(([name,value])=>'<div class="metric"><small>'+name+'</small><strong>'+gp(value)+'</strong><small>'+pct(value,t).toFixed(1)+'% of wealth</small></div>').join('');
+  $('tradingCapital').textContent = gp(values.trading) + ' GP';
+  const stats = [['Total wealth', t], ['Owned items', values.owned], ['Cash & trading', values.cash + values.trading], ['Investments', values.investments]];
+  $('metrics').innerHTML = stats.map(([name, value]) => '<div class="metric"><small>' + name + '</small><strong>' + gp(value) + '</strong><small>' + pct(value, t).toFixed(1) + '% of wealth</small></div>').join('');
   renderHistory();
 }
-function holdingQuoteIssue(holding){
-  if(!holding.automatic)return '';
-  if(failedRefreshAt!==null)return 'refresh failed';
-  const trade=cachedTrades(holding.id,market)[0];
-  if(market?.at&&!trade)return 'no Wiki quote available';
-  if(trade&&trade.time<market.at/1000-7*86400)return 'latest trade is over 7 days old';
+function holdingQuoteIssue(holding) {
+  if (!holding.automatic) return '';
+  if (failedRefreshAt !== null) return 'refresh failed';
+  const trade = cachedTrades(holding.id, market)[0];
+  if (market?.at && !trade) return 'no Wiki quote available';
+  if (trade && trade.time < market.at / 1000 - 7 * 86400) return 'latest trade is over 7 days old';
   return '';
 }
-function editorPriceDetail(holding){
-  if(!holding.automatic)return holding.id===995?'1 GP per coin':'Manual price';
-  const saved=holding.unit?'Saved price: '+gp(holding.unit)+' GP':'No saved price';
-  const issue=holdingQuoteIssue(holding);
-  if(issue)return saved+' · '+issue;
-  if(holding.tradeTime)return new Date(holding.tradeTime*1000).toLocaleString()+' · '+(holding.method||'Market quote');
-  return holding.unit?saved+' · waiting for a Wiki quote':'Waiting for a Wiki trade price';
+function editorPriceDetail(holding) {
+  if (!holding.automatic) return holding.id === 995 ? '1 GP per coin' : 'Manual price';
+  const saved = holding.unit ? 'Saved price: ' + gp(holding.unit) + ' GP' : 'No saved price';
+  const issue = holdingQuoteIssue(holding);
+  if (issue) return saved + ' · ' + issue;
+  if (holding.tradeTime) return new Date(holding.tradeTime * 1000).toLocaleString() + ' · ' + (holding.method || 'Market quote');
+  return holding.unit ? saved + ' · waiting for a Wiki quote' : 'Waiting for a Wiki trade price';
 }
-function renderHoldingQuoteStatus(){
-  holdings.forEach((holding,index)=>{
-    const detail=$('holdings').querySelector(`[data-holding-index="${index}"] small`);
-    if(detail)detail.textContent=editorPriceDetail(holding);
+function renderHoldingQuoteStatus() {
+  holdings.forEach((holding, index) => {
+    const detail = $('holdings').querySelector(`[data-holding-index="${index}"] small`);
+    if (detail) detail.textContent = editorPriceDetail(holding);
   });
-  for(const row of $('legend').querySelectorAll('[data-quote-holding-index]')){
-    const holding=holdings[Number(row.dataset.quoteHoldingIndex)];
-    let note=row.querySelector(':scope > .holding-quote-note');
-    if(!holdingQuoteIssue(holding)){note?.remove();continue;}
-    if(!note){note=document.createElement('small');note.className='holding-quote-note';row.append(note);}
-    note.textContent=editorPriceDetail(holding);
+  for (const row of $('legend').querySelectorAll('[data-quote-holding-index]')) {
+    const holding = holdings[Number(row.dataset.quoteHoldingIndex)];
+    let note = row.querySelector(':scope > .holding-quote-note');
+    if (!holdingQuoteIssue(holding)) { note?.remove(); continue; }
+    if (!note) { note = document.createElement('small'); note.className = 'holding-quote-note'; row.append(note); }
+    note.textContent = editorPriceDetail(holding);
   }
 }
-function updateEditorPrice(index,previousUnit,holding){
-  const row=$('holdings').querySelector(`[data-holding-index="${index}"]`),unit=row?.querySelector('[data-u]');
-  if(!unit||unit.valueAsNumber!==previousUnit||!row.querySelector('[data-a]')?.checked)return;
-  unit.value=holding.unit;
-  row.querySelector('small').textContent=editorPriceDetail(holding);
+function updateEditorPrice(index, previousUnit, holding) {
+  const row = $('holdings').querySelector(`[data-holding-index="${index}"]`), unit = row?.querySelector('[data-u]');
+  if (!unit || unit.valueAsNumber !== previousUnit || !row.querySelector('[data-a]')?.checked) return;
+  unit.value = holding.unit;
+  row.querySelector('small').textContent = editorPriceDetail(holding);
 }
-function renderEditor(){
-  const owned=$('editor'),invested=$('investedEditor');
-  owned.replaceChildren();invested?.replaceChildren();
-  const legacy=$('legacyInvestmentNote');
-  if(legacy){
-    legacy.hidden=!legacyInvestmentGP;
-    legacy.textContent=`Previous manual investment balance · ${legacyInvestmentGP.toLocaleString()} GP. This figure is for reference. Add the underlying items to count them in total wealth.`;
+function renderEditor() {
+  const owned = $('editor'), invested = $('investedEditor');
+  owned.replaceChildren(); invested?.replaceChildren();
+  const legacy = $('legacyInvestmentNote');
+  if (legacy) {
+    legacy.hidden = !legacyInvestmentGP;
+    legacy.textContent = `Previous manual investment balance · ${legacyInvestmentGP.toLocaleString()} GP. This figure is for reference. Add the underlying items to count them in total wealth.`;
   }
-  holdings.forEach((h,i)=>{
-    const el=document.createElement('div'),heading=document.createElement('div'),name=itemLabel(h),remove=document.createElement('button');el.className='holding';heading.className='holding-heading';
-    el.dataset.holdingIndex=i;
-    const actions=document.createElement('div'),move=document.createElement('button'),destination=isInvested(h)?'Owned':'Invested';
-    actions.className='holding-actions';
-    move.type='button';move.textContent='Move to '+destination;move.setAttribute('aria-label','Move '+h.name+' to '+destination);move.onclick=()=>moveHolding(i);
-    remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+h.name);remove.onclick=()=>removeItem(i);actions.append(move,remove);heading.append(name,actions);el.append(heading);
-    el.insertAdjacentHTML('beforeend',`<div class="fields"><label>Quantity<input type="number" min="0" step="1" data-q="${i}" value="${h.quantity}"></label><label>Unit GP<input type="number" min="0" step="1" data-u="${i}" value="${h.unit}" ${h.id===995?'readonly':''}></label></div>${h.id!==995?`<label class="check"><input type="checkbox" data-a="${i}" ${h.automatic?'checked':''}>Automatic Wiki pricing</label>`:''}`);
-    const detail=document.createElement('small');detail.className='muted';detail.textContent=editorPriceDetail(h);el.append(detail);
-    (isInvested(h)&&invested?invested:owned).append(el);
+  holdings.forEach((h, i) => {
+    const el = document.createElement('div'), heading = document.createElement('div'), name = itemLabel(h), remove = document.createElement('button'); el.className = 'holding'; heading.className = 'holding-heading';
+    el.dataset.holdingIndex = i;
+    const actions = document.createElement('div'), move = document.createElement('button'), destination = isInvested(h) ? 'Owned' : 'Invested';
+    actions.className = 'holding-actions';
+    move.type = 'button'; move.textContent = 'Move to ' + destination; move.setAttribute('aria-label', 'Move ' + h.name + ' to ' + destination); move.onclick = () => moveHolding(i);
+    remove.type = 'button'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', 'Remove ' + h.name); remove.onclick = () => removeItem(i); actions.append(move, remove); heading.append(name, actions); el.append(heading);
+    el.insertAdjacentHTML('beforeend', `<div class="fields"><label>Quantity<input type="number" min="0" step="1" data-q="${i}" value="${h.quantity}"></label><label>Unit GP<input type="number" min="0" step="1" data-u="${i}" value="${h.unit}" ${h.id === 995 ? 'readonly' : ''}></label></div>${h.id !== 995 ? `<label class="check"><input type="checkbox" data-a="${i}" ${h.automatic ? 'checked' : ''}>Automatic Wiki pricing</label>` : ''}`);
+    const detail = document.createElement('small'); detail.className = 'muted'; detail.textContent = editorPriceDetail(h); el.append(detail);
+    (isInvested(h) && invested ? invested : owned).append(el); addReorderHandle(el, i, 'holding', h.name);
   });
-  for(const [box,label] of [[owned,'owned'],[invested,'invested']]){
-    if(box&&!box.hasChildNodes()){
-      const empty=document.createElement('p');empty.className='muted';empty.textContent='No '+label+' items. Use item search to add one.';box.append(empty);
+  for (const [box, label] of [[owned, 'owned'], [invested, 'invested']]) {
+    if (box && !box.hasChildNodes()) {
+      const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = 'No ' + label + ' items. Use item search to add one.'; box.append(empty);
     }
   }
 }
-function renderHistory(){const s=$('historyChart'),ns='http://www.w3.org/2000/svg';s.replaceChildren();const rows=$('historyRows');rows.replaceChildren();if(!history.length)return;const vs=history.map(x=>x.value),min=Math.min(...vs),max=Math.max(...vs),span=max-min||Math.max(max*.01,1),coords=vs.map((v,i)=>[history.length===1?160:16+i/(history.length-1)*288,140-(v-min)/span*120]);const p=document.createElementNS(ns,'polyline');p.setAttribute('points',coords.map(x=>x.join(',')).join(' '));p.setAttribute('fill','none');p.setAttribute('stroke','#16803d');p.setAttribute('stroke-width','3');s.append(p);const c=document.createElementNS(ns,'circle');c.setAttribute('cx',coords.at(-1)[0]);c.setAttribute('cy',coords.at(-1)[1]);c.setAttribute('r',4);c.setAttribute('fill','#16803d');s.append(c);history.slice(-10).reverse().forEach(h=>{const row=document.createElement('div');row.className='hist';const d=document.createElement('span'),v=document.createElement('strong');d.textContent=h.date;v.textContent=gp(h.value)+' GP';row.append(d,v);rows.append(row);});}
-$('saveHoldings').onclick=()=>{try{holdings=editedHoldings();savePortfolio();status('Holdings saved locally. Automatic prices update on refresh.')}catch(e){status(e.message)}};
-const currentPortfolio=()=>({holdings,flips,balances,legacyInvestmentGP,history,prefs});
-const savedPortfolios=()=>({rs3:savedPortfolio('rs3'),osrs:savedPortfolio('osrs')});
-function backupFile(portfolios={...savedPortfolios(),[game.id]:currentPortfolio()}){
-  return new File([JSON.stringify({portfolios},null,2)],'rs3-portfolio-backup.json',{type:'application/json'});
+function renderHistory() { const s = $('historyChart'), ns = 'http://www.w3.org/2000/svg'; s.replaceChildren(); const rows = $('historyRows'); rows.replaceChildren(); if (!history.length) return; const vs = history.map(x => x.value), min = Math.min(...vs), max = Math.max(...vs), span = max - min || Math.max(max * .01, 1), coords = vs.map((v, i) => [history.length === 1 ? 160 : 16 + i / (history.length - 1) * 288, 140 - (v - min) / span * 120]); const p = document.createElementNS(ns, 'polyline'); p.setAttribute('points', coords.map(x => x.join(',')).join(' ')); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#16803d'); p.setAttribute('stroke-width', '3'); s.append(p); const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', coords.at(-1)[0]); c.setAttribute('cy', coords.at(-1)[1]); c.setAttribute('r', 4); c.setAttribute('fill', '#16803d'); s.append(c); history.slice(-10).reverse().forEach(h => { const row = document.createElement('div'); row.className = 'hist'; const d = document.createElement('span'), v = document.createElement('strong'); d.textContent = h.date; v.textContent = gp(h.value) + ' GP'; row.append(d, v); rows.append(row); }); }
+$('saveHoldings').onclick = () => { try { holdings = editedHoldings(); savePortfolio(); status('Holdings saved locally. Automatic prices update on refresh.') } catch (e) { status(e.message) } };
+const currentPortfolio = () => ({ holdings, flips, balances, legacyInvestmentGP, history, prefs });
+const savedPortfolios = () => ({ rs3: savedPortfolio('rs3'), osrs: savedPortfolio('osrs') });
+function backupFile(portfolios = { ...savedPortfolios(), [game.id]: currentPortfolio() }) {
+  return new File([JSON.stringify({ portfolios }, null, 2)], 'rs3-portfolio-backup.json', { type: 'application/json' });
 }
-const isPublishedTracker=usesSharedBackup(location);
-const previewFile=!isPublishedTracker&&typeof navigator.storage?.getDirectory==='function'
-  ? async(create=true)=>(await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json',{create})
+const isPublishedTracker = usesSharedBackup(location);
+const previewFile = !isPublishedTracker && typeof navigator.storage?.getDirectory === 'function'
+  ? async (create = true) => (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json', { create })
   : null;
-const queueBackup=isPublishedTracker||previewFile
-  ? setupBackupAutosave({serialize:()=>{
-    const portfolios=savedPortfolios();
-    return portfolios.rs3||portfolios.osrs?JSON.stringify({portfolios},null,2):null;
-  },restore:restoreBackup,previewFile})
-  : ()=>{};
-function downloadBackup(file){
-  const url=URL.createObjectURL(file),link=document.createElement('a');
-  link.href=url;link.download=file.name;link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-  if(usingExample)savePortfolioData();
-  $('backupStatus').textContent='Download started. Move the file to OneDrive to update your shared backup.';
+const queueBackup = isPublishedTracker || previewFile
+  ? setupBackupAutosave({
+    serialize: () => {
+      const portfolios = savedPortfolios();
+      return portfolios.rs3 || portfolios.osrs ? JSON.stringify({ portfolios }, null, 2) : null;
+    }, restore: restoreBackup, previewFile
+  })
+  : () => { };
+function downloadBackup(file) {
+  const url = URL.createObjectURL(file), link = document.createElement('a');
+  link.href = url; link.download = file.name; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  if (usingExample) savePortfolioData();
+  $('backupStatus').textContent = 'Download started. Move the file to OneDrive to update your shared backup.';
 }
-async function saveBackup(){
-  let file=backupFile();
-  const message=$('backupStatus');
-  $('export').disabled=true;
-  message.textContent='';
-  try{
-    if(previewFile||typeof window.showSaveFilePicker==='function'){
-      const handle=previewFile?await previewFile():await window.showSaveFilePicker({...backupPickerOptions,suggestedName:file.name});
-      const local=backupPortfolios(JSON.parse(await file.text()));
-      const other=game.id==='rs3'?'osrs':'rs3';
-      if(!local[other]){
-        const existing=await handle.getFile();
+async function saveBackup() {
+  let file = backupFile();
+  const message = $('backupStatus');
+  $('export').disabled = true;
+  message.textContent = '';
+  try {
+    if (previewFile || typeof window.showSaveFilePicker === 'function') {
+      const handle = previewFile ? await previewFile() : await window.showSaveFilePicker({ ...backupPickerOptions, suggestedName: file.name });
+      const local = backupPortfolios(JSON.parse(await file.text()));
+      const other = game.id === 'rs3' ? 'osrs' : 'rs3';
+      if (!local[other]) {
+        const existing = await handle.getFile();
         let saved;
-        if(existing.size){try{saved=backupPortfolios(JSON.parse(await existing.text()));}catch{}}
-        if(saved?.[other])file=backupFile({...savedPortfolios(),...saved,...local});
+        if (existing.size) { try { saved = backupPortfolios(JSON.parse(await existing.text())); } catch { } }
+        if (saved?.[other]) file = backupFile({ ...savedPortfolios(), ...saved, ...local });
       }
-      const writable=await handle.createWritable();
-      try{
+      const writable = await handle.createWritable();
+      try {
         await writable.write(file);
         await writable.close();
-      }catch(e){
-        await writable.abort().catch(()=>{});
+      } catch (e) {
+        await writable.abort().catch(() => { });
         throw e;
       }
-      message.textContent=previewFile?'Test backup saved in this browser.':'Backup saved to your selected file.';
-    }else if(typeof navigator.share==='function'&&navigator.canShare?.({files:[file]})){
-      await navigator.share({files:[file]});
-      message.textContent='Check OneDrive for the updated backup before switching devices.';
-    }else{
+      message.textContent = previewFile ? 'Test backup saved in this browser.' : 'Backup saved to your selected file.';
+    } else if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file] });
+      message.textContent = 'Check OneDrive for the updated backup before switching devices.';
+    } else {
       downloadBackup(file);
     }
-    if(usingExample)savePortfolioData();
-  }catch(e){
-    if(e.name==='AbortError')message.textContent='Backup save canceled.';
-    else message.textContent=previewFile?'Could not save the test backup in this browser.':'Could not save the backup here. Try Download a copy, then move it to OneDrive.';
-  }finally{
-    $('export').disabled=false;
+    if (usingExample) savePortfolioData();
+  } catch (e) {
+    if (e.name === 'AbortError') message.textContent = 'Backup save canceled.';
+    else message.textContent = previewFile ? 'Could not save the test backup in this browser.' : 'Could not save the backup here. Try Download a copy, then move it to OneDrive.';
+  } finally {
+    $('export').disabled = false;
   }
 }
-if(isPublishedTracker||previewFile){
-  $('backupWrites').hidden=false;
-  $('export').onclick=saveBackup;
+if (isPublishedTracker || previewFile) {
+  $('backupWrites').hidden = false;
+  $('export').onclick = saveBackup;
 }
-if(isPublishedTracker){
-  $('backupHelp').hidden=false;
-  $('downloadBackup').onclick=()=>downloadBackup(backupFile());
-}else{
-  $('localBackupNotice').hidden=false;
-  $('sharedBackupIntro').hidden=true;
-  $('sharedAutosaveInfo').hidden=true;
-  $('downloadBackup').hidden=true;
-  if(previewFile){
-    $('export').textContent='Save test backup';
-    $('autoBackupHeading').textContent='Test autosave';
-    $('restoreAutoBackup').textContent='Restore linked test backup';
-    $('restorePreviewBackup').hidden=false;
-    $('restorePreviewBackup').onclick=async()=>{
-      try{
-        const handle=await previewFile(false);
+if (isPublishedTracker) {
+  $('backupHelp').hidden = false;
+  $('downloadBackup').onclick = () => downloadBackup(backupFile());
+} else {
+  $('localBackupNotice').hidden = false;
+  $('sharedBackupIntro').hidden = true;
+  $('sharedAutosaveInfo').hidden = true;
+  $('downloadBackup').hidden = true;
+  if (previewFile) {
+    $('export').textContent = 'Save test backup';
+    $('autoBackupHeading').textContent = 'Test autosave';
+    $('restoreAutoBackup').textContent = 'Restore linked test backup';
+    $('restorePreviewBackup').hidden = false;
+    $('restorePreviewBackup').onclick = async () => {
+      try {
+        const handle = await previewFile(false);
         restoreBackup(await (await handle.getFile()).text());
-        $('backupStatus').textContent='Test backup restored.';
-      }catch(error){
-        $('backupStatus').textContent=error.name==='NotFoundError'?'Save a test backup first.':error.message;
+        $('backupStatus').textContent = 'Test backup restored.';
+      } catch (error) {
+        $('backupStatus').textContent = error.name === 'NotFoundError' ? 'Save a test backup first.' : error.message;
       }
     };
-  }else $('localBackupNotice').textContent='This browser can restore a JSON backup. Test saving requires browser storage.';
+  } else $('localBackupNotice').textContent = 'This browser can restore a JSON backup. Test saving requires browser storage.';
 }
-function validatePortfolio(x,id){
-  const restored=readPortfolio(x.holdings,x.balances??[],x.legacyInvestmentGP??0,id);
-  const restoredFlips=readFlips(x.flips??[]);
-  const quotes=id===game.id?market:load(gameKey('market',id),null);
-  if(!Number.isSafeInteger(holdingsValue(restored.holdings)+tradingCapital(restoredFlips,quotes)))throw Error('Total too large');
-  const restoredHistory=Array.isArray(x.history)?x.history.filter(v=>v&&/^\d{4}-\d{2}-\d{2}$/.test(v.date)&&Number.isSafeInteger(v.value)&&v.value>=0).slice(-730):[];
-  return {...restored,flips:restoredFlips,history:restoredHistory,prefs:x.prefs??load(gameKey('prefs',id),portfolioDefaults.prefs)};
+function validatePortfolio(x, id) {
+  const restored = readPortfolio(x.holdings, x.balances ?? [], x.legacyInvestmentGP ?? 0, id);
+  const restoredFlips = readFlips(x.flips ?? []);
+  const quotes = id === game.id ? market : load(gameKey('market', id), null);
+  if (!Number.isSafeInteger(holdingsValue(restored.holdings) + tradingCapital(restoredFlips, quotes))) throw Error('Total too large');
+  const restoredHistory = Array.isArray(x.history) ? x.history.filter(v => v && /^\d{4}-\d{2}-\d{2}$/.test(v.date) && Number.isSafeInteger(v.value) && v.value >= 0).slice(-730) : [];
+  return { ...restored, flips: restoredFlips, history: restoredHistory, prefs: x.prefs ?? load(gameKey('prefs', id), portfolioDefaults.prefs) };
 }
-function replacePortfolio(portfolio){
-  ({holdings,flips,balances,legacyInvestmentGP,history,prefs}=portfolio);
-  removed=null;removedFlip=null;$('undoRemove').hidden=true;
+function replacePortfolio(portfolio) {
+  ({ holdings, flips, balances, legacyInvestmentGP, history, prefs } = portfolio);
+  removed = null; removedFlip = null; $('undoRemove').hidden = true;
 }
-function saveReplacement(message){
-  storePortfolio(currentPortfolio(),game.id);usingExample=false;$('exampleNotice').hidden=true;
-  openPortfolio();searchItems('holdings');searchItems('flipping');status(message);
+function saveReplacement(message) {
+  storePortfolio(currentPortfolio(), game.id); usingExample = false; $('exampleNotice').hidden = true;
+  openPortfolio(); searchItems('holdings'); searchItems('flipping'); status(message);
 }
-function restoreBackup(text){
-  const portfolios=Object.entries(backupPortfolios(JSON.parse(text))).map(([id,data])=>[id,validatePortfolio(data,id)]);
-  const active=portfolios.find(([id])=>id===game.id);
-  for(const [id,data] of portfolios){if(id!==game.id)storePortfolio(data,id);}
-  if(active){
+function restoreBackup(text) {
+  const portfolios = Object.entries(backupPortfolios(JSON.parse(text))).map(([id, data]) => [id, validatePortfolio(data, id)]);
+  const active = portfolios.find(([id]) => id === game.id);
+  for (const [id, data] of portfolios) { if (id !== game.id) storePortfolio(data, id); }
+  if (active) {
     replacePortfolio(active[1]);
     saveReplacement('Portfolio imported · saved locally');
-  }else{
-    status(trackerGame(portfolios[0][0]).name+' portfolio restored · switch games to view it');
+  } else {
+    status(trackerGame(portfolios[0][0]).name + ' portfolio restored · switch games to view it');
     queueBackup();
   }
 }
-async function loadExample(){
-  try{
-    const response=await fetch('./example-portfolio.json');
-    if(!response.ok)throw Error('Example portfolio unavailable');
-    const example=backupPortfolios(await response.json())[game.id];
-    replacePortfolio(validatePortfolio(example,game.id));
-  }catch{
+async function loadExample() {
+  try {
+    const response = await fetch('./example-portfolio.json');
+    if (!response.ok) throw Error('Example portfolio unavailable');
+    const example = backupPortfolios(await response.json())[game.id];
+    replacePortfolio(validatePortfolio(example, game.id));
+  } catch {
     openPortfolio();
     status('Example portfolio unavailable · you can restore a backup under History');
     return;
   }
-  $('exampleNotice').hidden=false;
+  $('exampleNotice').hidden = false;
   openPortfolio();
 }
-async function restore(e){
-  try{
-    const file=e.target.files[0];
-    if(file)restoreBackup(await file.text());
-  }catch(e){status(e.message);}finally{e.target.value='';}
+async function restore(e) {
+  try {
+    const file = e.target.files[0];
+    if (file) restoreBackup(await file.text());
+  } catch (e) { status(e.message); } finally { e.target.value = ''; }
 }
-const backupInput=$('import'),backupPicker=$('pickBackup');
-backupInput.onchange=restore;
-if(typeof window.showOpenFilePicker==='function'){
-  backupInput.hidden=true;backupPicker.hidden=false;
-  backupPicker.onclick=async()=>{
-    backupPicker.disabled=true;
-    try{
-      const file=await pickBackupFile(options=>window.showOpenFilePicker(options));
-      if(file)restoreBackup(await file.text());
-    }catch(error){
-      if(error.name==='AbortError')return;
-      if(error.name==='SecurityError'||error.name==='NotAllowedError'){
-        backupPicker.hidden=true;backupInput.hidden=false;backupInput.focus();
+const backupInput = $('import'), backupPicker = $('pickBackup');
+backupInput.onchange = restore;
+if (typeof window.showOpenFilePicker === 'function') {
+  backupInput.hidden = true; backupPicker.hidden = false;
+  backupPicker.onclick = async () => {
+    backupPicker.disabled = true;
+    try {
+      const file = await pickBackupFile(options => window.showOpenFilePicker(options));
+      if (file) restoreBackup(await file.text());
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      if (error.name === 'SecurityError' || error.name === 'NotAllowedError') {
+        backupPicker.hidden = true; backupInput.hidden = false; backupInput.focus();
         status('Choose a backup using the file input.');
-      }else status(error.message);
-    }finally{
-      backupPicker.disabled=false;
+      } else status(error.message);
+    } finally {
+      backupPicker.disabled = false;
     }
   };
 }
-$('clearPortfolio').onclick=()=>{
-  const backupWarning=isPublishedTracker?' A linked autosave backup may also be updated.'
-    : $('stopAutoBackup').hidden?'':' The test backup may also be updated.';
-  if((!usingExample||!$('stopAutoBackup').hidden)&&!confirm('Clear all holdings, active flips, balances, and wealth history?'+backupWarning))return;
-  replacePortfolio(validatePortfolio({holdings:[]},game.id));
+$('clearPortfolio').onclick = () => {
+  const backupWarning = isPublishedTracker ? ' A linked autosave backup may also be updated.'
+    : $('stopAutoBackup').hidden ? '' : ' The test backup may also be updated.';
+  if ((!usingExample || !$('stopAutoBackup').hidden) && !confirm('Clear all holdings, active flips, balances, and wealth history?' + backupWarning)) return;
+  replacePortfolio(validatePortfolio({ holdings: [] }, game.id));
   saveReplacement('Portfolio cleared · add items under Holdings or Flipping');
 };
-$('itemSearch').oninput=()=>searchItems('holdings');$('itemSearchForm').onsubmit=e=>{e.preventDefault();searchItems('holdings');};
-$('holdingDestination')?.addEventListener('change',()=>searchItems('holdings'));
-$('flipSearch').oninput=()=>searchItems('flipping');$('flipSearchForm').onsubmit=e=>{e.preventDefault();searchItems('flipping');};
-$('saveFlips').onclick=()=>{
-  try{saveFlips(editedFlips());status('Active flips saved locally');}catch(e){status(e.message);}
+$('itemSearch').oninput = () => searchItems('holdings'); $('itemSearchForm').onsubmit = e => { e.preventDefault(); searchItems('holdings'); };
+$('holdingDestination')?.addEventListener('change', () => { showHoldingGroup($('holdingDestination').value); searchItems('holdings'); });
+$('flipSearch').oninput = () => searchItems('flipping'); $('flipSearchForm').onsubmit = e => { e.preventDefault(); searchItems('flipping'); };
+$('saveFlips').onclick = () => {
+  try { saveFlips(editedFlips()); status('Active flips saved locally'); } catch (e) { status(e.message); }
 };
-$('undoFlipRemove').onclick=()=>{
-  if(!removedFlip)return;
-  try{
-    const {item,index}=removedFlip;
-    if(flips.some(flip=>flip.id===item.id))throw Error('This item is already tracked under Flipping');
-    const positions=editedFlips();positions.splice(index,0,item);
-    saveFlips(positions);removedFlip=null;
-    renderFlips();searchItems('flipping');status(item.name+' restored to active flips');
-  }catch(e){status(e.message);}
+$('undoFlipRemove').onclick = () => {
+  if (!removedFlip) return;
+  try {
+    const { item, index } = removedFlip;
+    if (flips.some(flip => flip.id === item.id)) throw Error('This item is already tracked under Flipping');
+    const positions = editedFlips(); positions.splice(index, 0, item);
+    saveFlips(positions); removedFlip = null;
+    renderFlips(); searchItems('flipping'); status(item.name + ' restored to active flips');
+  } catch (e) { status(e.message); }
 };
-$('undoRemove').onclick=()=>{
-  try{if(!removed)return;if(hasHolding(holdings,removed.item.id,isInvested(removed.item)))throw Error('This item is already tracked in that section');holdings=editedHoldings();if(!Number.isSafeInteger(total()+removed.item.unit*removed.item.quantity))throw Error('Total too large');holdings.splice(removed.index,0,removed.item);savePortfolio();renderEditor();searchItems('holdings');removed=null;$('undoRemove').hidden=true;status('Item restored');}catch(e){status(e.message);}
+$('undoRemove').onclick = () => {
+  try { if (!removed) return; if (hasHolding(holdings, removed.item.id, isInvested(removed.item))) throw Error('This item is already tracked in that section'); holdings = editedHoldings(); if (!Number.isSafeInteger(total() + removed.item.unit * removed.item.quantity)) throw Error('Total too large'); holdings.splice(removed.index, 0, removed.item); savePortfolio(); renderEditor(); searchItems('holdings'); removed = null; $('undoRemove').hidden = true; status('Item restored'); } catch (e) { status(e.message); }
 };
-const tabs=document.querySelectorAll('#app button[data-page]');
-const pages=[...document.querySelectorAll('#app .page')];
-const tradeGroupButtons=document.querySelectorAll('[data-trade-group]');
-function showTradeGroup(group){
-  $('flipTrades').hidden=group!=='flip';
-  $('holdingTrades').hidden=group!=='holding';
-  for(const button of tradeGroupButtons){
-    const active=button.dataset.tradeGroup===group;
-    button.classList.toggle('selected',active);
-    button.setAttribute('aria-pressed',String(active));
+const tabs = document.querySelectorAll('#app button[data-page]');
+const pages = [...document.querySelectorAll('#app .page')];
+const holdingGroupButtons = document.querySelectorAll('[data-holding-group]');
+function showHoldingGroup(group) {
+  $('investedHoldings').hidden = group !== 'invested';
+  $('ownedHoldings').hidden = group !== 'owned';
+  $('holdingDestination').value = group;
+  for (const button of holdingGroupButtons) {
+    const active = button.dataset.holdingGroup === group;
+    button.classList.toggle('selected', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+  sessionStorage.setItem('rs3-holdings-group', group);
+}
+showHoldingGroup(sessionStorage.getItem('rs3-holdings-group') === 'owned' ? 'owned' : 'invested');
+holdingGroupButtons.forEach(button => button.onclick = () => { showHoldingGroup(button.dataset.holdingGroup); searchItems('holdings'); });
+const tradeGroupButtons = document.querySelectorAll('[data-trade-group]');
+function showTradeGroup(group) {
+  $('flipTrades').hidden = group !== 'flip';
+  $('holdingTrades').hidden = group !== 'holding';
+  for (const button of tradeGroupButtons) {
+    const active = button.dataset.tradeGroup === group;
+    button.classList.toggle('selected', active);
+    button.setAttribute('aria-pressed', String(active));
   }
 }
-showTradeGroup(sessionStorage.getItem('rs3-trade-group')==='holding'?'holding':'flip');
-tradeGroupButtons.forEach(button=>button.onclick=()=>{
+showTradeGroup(sessionStorage.getItem('rs3-trade-group') === 'holding' ? 'holding' : 'flip');
+tradeGroupButtons.forEach(button => button.onclick = () => {
   showTradeGroup(button.dataset.tradeGroup);
-  sessionStorage.setItem('rs3-trade-group',button.dataset.tradeGroup);
+  sessionStorage.setItem('rs3-trade-group', button.dataset.tradeGroup);
 });
-const isTradingPage=page=>page==='flipping'||page==='trades';
-let tradingPage=sessionStorage.getItem('rs3-trading-page')==='trades'?'trades':'flipping';
-function showPage(page){
-  const trading=isTradingPage(page);
-  if(trading)tradingPage=page;
-  $('trading').hidden=!trading;
-  for(const button of tabs){
-    const active=button.dataset.page===page||(trading&&button.dataset.page==='trading');
-    button.classList.toggle('selected',active);
-    if(button.hasAttribute('aria-pressed'))button.setAttribute('aria-pressed',String(active));
-    else if(active)button.setAttribute('aria-current','page');
+const isTradingPage = page => page === 'flipping' || page === 'trades';
+let tradingPage = sessionStorage.getItem('rs3-trading-page') === 'trades' ? 'trades' : 'flipping';
+function showPage(page) {
+  const trading = isTradingPage(page);
+  if (trading) tradingPage = page;
+  $('trading').hidden = !trading;
+  for (const button of tabs) {
+    const active = button.dataset.page === page || (trading && button.dataset.page === 'trading');
+    button.classList.toggle('selected', active);
+    if (button.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', String(active));
+    else if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
-  pages.forEach(section=>section.hidden=section.id!==page);
+  pages.forEach(section => section.hidden = section.id !== page);
 }
-const savedPage=sessionStorage.getItem('rs3-current-page');
-showPage(pages.some(section=>section.id===savedPage)?savedPage:'dashboard');
-tabs.forEach(tab=>tab.onclick=()=>{
-  const page=tab.dataset.page==='trading'?tradingPage:tab.dataset.page;
+const savedPage = sessionStorage.getItem('rs3-current-page');
+showPage(pages.some(section => section.id === savedPage) ? savedPage : 'dashboard');
+tabs.forEach(tab => tab.onclick = () => {
+  const page = tab.dataset.page === 'trading' ? tradingPage : tab.dataset.page;
   showPage(page);
-  sessionStorage.setItem('rs3-current-page',page);
-  if(isTradingPage(page))sessionStorage.setItem('rs3-trading-page',page);
-  if(page==='holdings')renderEditor();
-  window.scrollTo(0,0);
+  sessionStorage.setItem('rs3-current-page', page);
+  if (isTradingPage(page)) sessionStorage.setItem('rs3-trading-page', page);
+  if (page === 'holdings') renderEditor();
+  window.scrollTo(0, 0);
 });
-$('refresh').onclick=refresh;
-function checkForAppUpdate(){
-  if(!navigator.onLine||document.hidden)return;
-  if(appUpdateCheck)return appUpdateCheck;
-  appUpdateCheck=(async()=>{
-    try{
-      const response=await fetch('./',{cache:'no-cache'});
-      if(!response.ok)return;
-      const page=new DOMParser().parseFromString(await response.text(),'text/html');
-      const script=page.querySelector('script[type="module"][src]')?.getAttribute('src');
-      if(script){
-        const latest=new URL(script,response.url||location.href),current=new URL(import.meta.url);
-        if(latest.pathname===current.pathname&&Number(latest.searchParams.get('v'))>Number(current.searchParams.get('v')))$('appUpdateNotice').hidden=false;
+let pullStart = null, pullDistance = 0;
+const pullRefresh = $('pullRefresh');
+function cancelPull() { pullStart = null; pullDistance = 0; pullRefresh.hidden = true; }
+document.addEventListener('touchstart', event => {
+  if (event.touches.length !== 1) { cancelPull(); return; }
+  if (busy || scrollY > 0 || !matchMedia('(pointer:coarse)').matches || event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  pullStart = { x: event.touches[0].clientX, y: event.touches[0].clientY }; pullDistance = 0;
+}, { passive: true });
+document.addEventListener('touchmove', event => {
+  if (!pullStart) return;
+  if (event.touches.length !== 1 || scrollY > 0 || !event.cancelable) { cancelPull(); return; }
+  const dx = Math.abs(event.touches[0].clientX - pullStart.x), dy = event.touches[0].clientY - pullStart.y;
+  if (dy < 0 || dx > Math.max(dy, 10)) { cancelPull(); return; }
+  if (dy < 10) return;
+  event.preventDefault();
+  pullDistance = dy;
+  pullRefresh.textContent = dy >= 72 ? 'Release to refresh' : 'Pull down to refresh'; pullRefresh.hidden = false;
+}, { passive: false });
+document.addEventListener('touchend', () => {
+  const refreshNow = pullStart && pullDistance >= 72;
+  pullStart = null; pullDistance = 0;
+  if (!refreshNow) { pullRefresh.hidden = true; return; }
+  pullRefresh.textContent = 'Refreshing…';
+  refresh().finally(() => { pullRefresh.hidden = true; });
+}, { passive: true });
+document.addEventListener('touchcancel', cancelPull, { passive: true });
+function checkForAppUpdate() {
+  if (!navigator.onLine || document.hidden) return;
+  if (appUpdateCheck) return appUpdateCheck;
+  appUpdateCheck = (async () => {
+    try {
+      const response = await fetch('./', { cache: 'no-cache' });
+      if (!response.ok) return;
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const script = page.querySelector('script[type="module"][src]')?.getAttribute('src');
+      if (script) {
+        const latest = new URL(script, response.url || location.href), current = new URL(import.meta.url);
+        if (latest.pathname === current.pathname && Number(latest.searchParams.get('v')) > Number(current.searchParams.get('v'))) $('appUpdateNotice').hidden = false;
       }
-    }catch{}finally{appUpdateCheck=null;}
+    } catch { } finally { appUpdateCheck = null; }
   })();
   return appUpdateCheck;
 }
-$('updateApp').onclick=async()=>{
-  $('updateApp').disabled=true;
-  try{
-    const registration=await navigator.serviceWorker?.getRegistration?.();
+$('updateApp').onclick = async () => {
+  $('updateApp').disabled = true;
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration?.();
     await registration?.update();
-  }catch{}
+  } catch { }
   location.reload();
 };
-window.addEventListener('pageshow',checkForAppUpdate);
-window.addEventListener('focus',checkForAppUpdate);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkForAppUpdate();});
-const gameMode=$('gameMode');
-gameMode.value=game.id;
-const nextGame=trackerGame(game.id==='rs3'?'osrs':'rs3');
-$('gameModeLabel').textContent=game.id==='rs3'?'RS3':'Old School';
-gameMode.setAttribute('aria-label',game.name+' portfolio. Switch to '+nextGame.name);
-gameMode.title='Switch to '+nextGame.name;
-document.title=game.tag+' Wealth Tracker';
-$('wikiSource').href='https://'+game.wiki+'/w/RuneScape:Real-time_Prices';
-gameMode.onclick=()=>{
-  gameMode.disabled=true;
-  save('rs3-game',nextGame.id);
-  const url=new URL(location.href);
-  url.searchParams.set('game',nextGame.id);
+window.addEventListener('pageshow', checkForAppUpdate);
+window.addEventListener('focus', checkForAppUpdate);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForAppUpdate(); });
+const gameMode = $('gameMode');
+gameMode.value = game.id;
+const nextGame = trackerGame(game.id === 'rs3' ? 'osrs' : 'rs3');
+$('gameModeLabel').textContent = game.id === 'rs3' ? 'RS3' : 'Old School';
+gameMode.setAttribute('aria-label', game.name + ' portfolio. Switch to ' + nextGame.name);
+gameMode.title = 'Switch to ' + nextGame.name;
+document.title = game.tag + ' Wealth Tracker';
+$('wikiSource').href = 'https://' + game.wiki + '/w/RuneScape:Real-time_Prices';
+gameMode.onclick = () => {
+  gameMode.disabled = true;
+  save('rs3-game', nextGame.id);
+  const url = new URL(location.href);
+  url.searchParams.set('game', nextGame.id);
   location.assign(url);
 };
-const chartLimitInput=$('chartHoldingLimit');
-chartLimitInput.value=chartHoldingLimit;
-chartLimitInput.onchange=()=>{
-  const limit=chartLimitInput.valueAsNumber;
-  if(!Number.isSafeInteger(limit)||limit<0){chartLimitInput.value=chartHoldingLimit;return;}
-  chartHoldingLimit=limit;
-  save('rs3-chart-holding-limit',limit);
+const chartLimitInput = $('chartHoldingLimit');
+chartLimitInput.value = chartHoldingLimit;
+chartLimitInput.onchange = () => {
+  const limit = chartLimitInput.valueAsNumber;
+  if (!Number.isSafeInteger(limit) || limit < 0) { chartLimitInput.value = chartHoldingLimit; return; }
+  chartHoldingLimit = limit;
+  save('rs3-chart-holding-limit', limit);
   render();
 };
-$('pie').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')highlight(selected);});
-$('pie').addEventListener('pointermove',e=>{if(!e.target.classList.contains('slice')&&e.pointerType==='mouse')highlight(selected);});
-$('pie').addEventListener('click',e=>{if(!e.target.classList.contains('slice'))clearSelection();});
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(e=>status('Offline setup failed: '+e.message));
-if(usingExample)loadExample();
-else{
-  const restored=readPortfolio(holdings,balances,legacyInvestmentGP,game.id);
-  holdings=restored.holdings;balances=restored.balances;legacyInvestmentGP=restored.legacyInvestmentGP;
-  if(!Number.isSafeInteger(total()))market=null;
-  savePortfolioData();openPortfolio();
+$('pie').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') highlight(selected); });
+$('pie').addEventListener('pointermove', e => { if (!e.target.classList.contains('slice') && e.pointerType === 'mouse') highlight(selected); });
+$('pie').addEventListener('click', e => { if (!e.target.classList.contains('slice')) clearSelection(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(e => status('Offline setup failed: ' + e.message));
+if (usingExample) loadExample();
+else {
+  const restored = readPortfolio(holdings, balances, legacyInvestmentGP, game.id);
+  holdings = restored.holdings; balances = restored.balances; legacyInvestmentGP = restored.legacyInvestmentGP;
+  if (!Number.isSafeInteger(total())) market = null;
+  savePortfolioData(); openPortfolio();
 }
-setInterval(()=>{if(!$('app').hidden)refresh()},300000);
+setInterval(() => { if (!$('app').hidden) refresh() }, 300000);
