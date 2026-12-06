@@ -10,7 +10,7 @@ const hat = (extra = {}) => ({ id: 1044, name: 'Hat', category: 4, quantity: 3, 
 const coins = quantity => ({ id: 995, name: 'Coins', category: 3, quantity, unit: 1, automatic: false });
 
 function setup(items = [hat()], answers = ['120']) {
-  const elements = { undoRemove: { hidden: true }, exampleNotice: {} };
+  const elements = { undoRemove: { hidden: true }, exampleNotice: {}, salesFrom: { value: '' }, salesTo: { value: '' }, clearSalesFilter: {}, salesRangeStatus: {} };
   const storage = new Map(), inputs = new Map(), messages = [], prompts = [];
   const context = {
     ...portfolio, holdings: structuredClone(items), flips: [], balances: [], legacyInvestmentGP: 0,
@@ -413,4 +413,50 @@ test('deleting a sale requires confirmation and persists only the selected histo
   assert.equal(c.sales.length, 0);
   assert.equal(elements.salesEmpty.hidden, false);
   assert.equal(storage.get('rs3-sales'), '[]');
+});
+
+test('date filters include both local day boundaries and update totals without changing saved sales', () => {
+  const { context: c, elements, storage } = setup([]);
+  for (const id of ['salesRows', 'salesSummary', 'salesEmpty']) elements[id] = new Element('div');
+  c.document.createElement = tag => new Element(tag);
+  c.itemLabel = item => { const el = new Element('span'); el.textContent = item.name; return el; };
+  c.sales = [
+    saleRecord({ saleId: 'before', name: 'Before', date: new Date(2026, 11, 4, 23, 59, 59).toISOString() }),
+    saleRecord({ saleId: 'start', name: 'Start', date: new Date(2026, 11, 5, 0, 0, 0).toISOString(), quantity: 1 }),
+    saleRecord({ saleId: 'end', name: 'End', date: new Date(2026, 11, 5, 23, 59, 59, 999).toISOString(), quantity: 1, price: 150, cost: 100 }),
+    saleRecord({ saleId: 'after', name: 'After', date: new Date(2026, 11, 6, 0, 0, 0).toISOString() })
+  ];
+  runInNewContext(section('function renderSales()', 'function renderHistory()'), c);
+  elements.salesFrom.value = elements.salesTo.value = '2026-12-05';
+  c.renderSales();
+  assert.equal(elements.salesRows.children.length, 2);
+  const text = el => descendants(el).map(node => node.textContent ?? '').join(' ');
+  assert.match(text(elements.salesRows.children[0]), /End/);
+  assert.match(text(elements.salesRows.children[1]), /Start/);
+  assert.match(text(elements.salesSummary), /\+90 GP/);
+  assert.match(text(elements.salesSummary), /270 GP/);
+  assert.match(text(elements.salesSummary), /50\.0%/);
+  assert.equal(c.sales.length, 4);
+  assert.equal(storage.size, 0);
+  elements.salesTo.value = '';
+  elements.salesTo.onchange();
+  assert.equal(elements.salesRows.children.length, 3);
+  elements.salesFrom.value = ''; elements.salesTo.value = '2026-12-05';
+  elements.salesFrom.onchange();
+  assert.equal(elements.salesRows.children.length, 3);
+  elements.clearSalesFilter.onclick();
+  assert.equal(elements.salesFrom.value, '');
+  assert.equal(elements.salesTo.value, '');
+  assert.equal(elements.salesRows.children.length, 4);
+  elements.salesFrom.value = '2027-01-01';
+  elements.salesFrom.onchange();
+  assert.equal(elements.salesRows.children.length, 0);
+  assert.equal(elements.salesSummary.hidden, true);
+  assert.equal(elements.salesEmpty.hidden, false);
+  assert.match(elements.salesEmpty.textContent, /date range/);
+  elements.salesTo.value = '2026-01-01';
+  elements.salesTo.onchange();
+  assert.equal(elements.salesRangeStatus.hidden, false);
+  assert.match(elements.salesRangeStatus.textContent, /end date/i);
+  assert.equal(elements.salesEmpty.hidden, true);
 });

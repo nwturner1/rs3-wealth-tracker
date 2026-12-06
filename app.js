@@ -640,9 +640,19 @@ function renderEditor() {
 }
 function renderSales() {
   const rows = $('salesRows'), summary = $('salesSummary');
+  const from = $('salesFrom').value, to = $('salesTo').value, invalidRange = from && to && from > to;
+  const rangeStatus = $('salesRangeStatus');
+  rangeStatus.hidden = !invalidRange;
+  rangeStatus.textContent = invalidRange ? 'Choose an end date on or after the start date.' : '';
+  const visible = invalidRange ? [] : sales.filter(sale => {
+    const date = new Date(sale.date);
+    const day = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+    return (!from || day >= from) && (!to || day <= to);
+  });
   rows.replaceChildren(); summary.replaceChildren();
-  rows.hidden = summary.hidden = sales.length === 0;
-  $('salesEmpty').hidden = sales.length > 0;
+  rows.hidden = summary.hidden = visible.length === 0;
+  $('salesEmpty').hidden = !!invalidRange || visible.length > 0;
+  $('salesEmpty').textContent = sales.length ? 'No sales in this date range.' : 'No sales recorded yet. Use Sold on a holding to record a sale.';
   const money = value => value === null ? 'Unknown' : gp(value) + ' GP';
   const profit = value => value > 0 ? '+' + money(value) : money(value);
   const roi = (value, unknown = false) => value === null ? (unknown ? 'Unknown' : 'N/A') : value.toFixed(1) + '%';
@@ -656,9 +666,9 @@ function renderSales() {
     }
     parent.append(list);
   }
-  const totals = salesSummary(sales);
-  details(summary, [['Realized profit / loss', profit(totals.profit), totals.profit], ['Overall ROI', roi(totals.roi, totals.profit === null), totals.roi], ['Total proceeds', money(totals.proceeds)], ['Sales', sales.length.toLocaleString()]], 'sales-totals');
-  for (const sale of [...sales].sort((a, b) => Date.parse(b.date) - Date.parse(a.date))) {
+  const totals = salesSummary(visible);
+  details(summary, [['Realized profit / loss', profit(totals.profit), totals.profit], ['Overall ROI', roi(totals.roi, totals.profit === null), totals.roi], ['Total proceeds', money(totals.proceeds)], ['Sales', visible.length.toLocaleString()]], 'sales-totals');
+  for (const sale of visible.sort((a, b) => Date.parse(b.date) - Date.parse(a.date))) {
     const row = document.createElement('li'), heading = document.createElement('div'), time = document.createElement('time'), note = document.createElement('span');
     row.className = 'sales-row'; heading.className = 'sales-heading';
     time.dateTime = sale.date; time.textContent = new Date(sale.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); time.title = new Date(sale.date).toLocaleString();
@@ -680,6 +690,8 @@ function renderSales() {
     rows.append(row);
   }
 }
+$('salesFrom').onchange = $('salesTo').onchange = renderSales;
+$('clearSalesFilter').onclick = () => { $('salesFrom').value = $('salesTo').value = ''; renderSales(); };
 function renderHistory() { renderSales(); const s = $('historyChart'), ns = 'http://www.w3.org/2000/svg'; s.replaceChildren(); const rows = $('historyRows'); rows.replaceChildren(); if (!history.length) return; const vs = history.map(x => x.value), min = Math.min(...vs), max = Math.max(...vs), span = max - min || Math.max(max * .01, 1), coords = vs.map((v, i) => [history.length === 1 ? 160 : 16 + i / (history.length - 1) * 288, 140 - (v - min) / span * 120]); const p = document.createElementNS(ns, 'polyline'); p.setAttribute('points', coords.map(x => x.join(',')).join(' ')); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#16803d'); p.setAttribute('stroke-width', '3'); s.append(p); const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', coords.at(-1)[0]); c.setAttribute('cy', coords.at(-1)[1]); c.setAttribute('r', 4); c.setAttribute('fill', '#16803d'); s.append(c); history.slice(-10).reverse().forEach(h => { const row = document.createElement('div'); row.className = 'hist'; const d = document.createElement('span'), v = document.createElement('strong'); d.textContent = h.date; v.textContent = gp(h.value) + ' GP'; row.append(d, v); rows.append(row); }); }
 $('saveHoldings').onclick = () => { try { holdings = editedHoldings(); savePortfolio(); status('Holdings saved locally. Automatic prices update on refresh.') } catch (e) { status(e.message) } };
 const currentPortfolio = () => ({ holdings, flips, balances, legacyInvestmentGP, history, sales, prefs });
@@ -809,7 +821,7 @@ async function loadExample() {
     replacePortfolio(validatePortfolio(example, game.id));
   } catch {
     openPortfolio();
-    status('Example portfolio unavailable · you can restore a backup under History');
+    status('Example portfolio unavailable · you can restore a backup under Settings');
     return;
   }
   $('exampleNotice').hidden = false;
@@ -935,7 +947,8 @@ function showPage(page) {
   }
   pages.forEach(section => section.hidden = section.id !== page);
 }
-const savedPage = sessionStorage.getItem('rs3-current-page');
+const previousPage = sessionStorage.getItem('rs3-current-page');
+const savedPage = previousPage === 'alerts' ? 'settings' : previousPage;
 showPage(pages.some(section => section.id === savedPage) ? savedPage : 'dashboard');
 tabs.forEach(tab => tab.onclick = () => {
   const page = tab.dataset.page === 'trading' ? 'trades' : tab.dataset.page;
