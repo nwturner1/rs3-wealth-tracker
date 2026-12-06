@@ -28,6 +28,9 @@ dialog.addEventListener('close', () => {
   // Let native modal/pointer focus cleanup finish before focusing a rebuilt row.
   requestAnimationFrame(() => {
     if (dialog.open || generation !== dialogGeneration) return;
+    // A keyboard or pointer action may already have moved focus after closing.
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && focused !== document.documentElement && !dialog.contains(focused)) return;
     const target = typeof returnFocus === 'function' ? returnFocus() : returnFocus;
     if (target?.isConnected) target.focus({ preventScroll: true });
   });

@@ -1,5 +1,5 @@
-const CACHE = 'rs3-wealth-standalone-v95';
-const FILES = ['./', './index.html', './style.css?v=93', './app.js?v=95', './shared-dialog.js?v=94', './app-updates.js?v=55', './portfolio.js?v=83', './backup-autosave.js?v=93', './backup-controls.js?v=93', './onedrive-auth.js?v=93', './onedrive-provider.js?v=95', './cloud-backup.js?v=95', './onedrive-backup.js?v=95', './vendor/msal-browser.js', './example-portfolio.json', './manifest.webmanifest', './screenshots/desktop.png', './screenshots/mobile.png', './icon-192.png', './icon-512.png'];
+const CACHE = 'rs3-wealth-standalone-v96';
+const FILES = ['./', './index.html', './style.css?v=93', './app.js?v=96', './shared-dialog.js?v=96', './app-updates.js?v=55', './portfolio.js?v=83', './backup-autosave.js?v=93', './backup-controls.js?v=93', './onedrive-auth.js?v=93', './onedrive-provider.js?v=95', './cloud-backup.js?v=95', './onedrive-backup.js?v=95', './vendor/msal-browser.js', './example-portfolio.json', './manifest.webmanifest', './screenshots/desktop.png', './screenshots/mobile.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE)
   .then(cache => cache.addAll(FILES.map(url => new Request(url, { cache: 'reload' }))))
   .then(() => self.skipWaiting())));
