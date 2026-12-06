@@ -670,7 +670,7 @@ function renderSales() {
     parent.append(list);
   }
   const totals = salesSummary(visible);
-  details(summary, [['Realized profit / loss', profit(totals.profit), totals.profit], ['Overall ROI', roi(totals.roi, totals.profit === null), totals.roi], ['Total proceeds', money(totals.proceeds)], ['Sales', visible.length.toLocaleString()]], 'sales-totals');
+  details(summary, [['Realized profit / loss', profit(totals.profit), totals.profit], ['Overall ROI', roi(totals.roi, totals.profit === null), totals.roi], ['Total received', money(totals.proceeds)], ['Sales', visible.length.toLocaleString()]], 'sales-totals');
   for (const sale of visible.sort((a, b) => Date.parse(b.date) - Date.parse(a.date))) {
     const row = document.createElement('li'), heading = document.createElement('div'), time = document.createElement('time'), note = document.createElement('span');
     row.className = 'sales-row'; heading.className = 'sales-heading';
@@ -689,7 +689,7 @@ function renderSales() {
     };
     actions.append(time, remove); heading.append(itemLabel(sale), actions); row.append(heading, note);
     const values = saleValues(sale);
-    details(row, [['Proceeds', money(values.proceeds)], ['Total cost', money(values.cost)], ['Profit / loss', profit(values.profit), values.profit], ['ROI', roi(values.roi, values.cost === null), values.roi]]);
+    details(row, [['Sale total', money(values.proceeds)], ['Total cost', money(values.cost)], ['Profit / loss', profit(values.profit), values.profit], ['ROI', roi(values.roi, values.cost === null), values.roi]]);
     rows.append(row);
   }
 }
@@ -907,7 +907,7 @@ $('undoRemove').onclick = () => {
     removedHistory.pop();
     savePortfolio(); renderEditor(); searchItems('holdings');
     $('undoRemove').hidden = removedHistory.length === 0;
-    status(removed.isSell ? 'Sale undone; item restored and proceeds deducted' : 'Item restored');
+    status(removed.isSell ? 'Sale undone; item restored and sale amount deducted' : 'Item restored');
   } catch (e) { status(e.message); }
 };
 const tabs = document.querySelectorAll('#app button[data-page]');
