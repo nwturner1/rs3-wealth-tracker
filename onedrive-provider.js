@@ -16,11 +16,14 @@ function versionOf(item, code = 'invalid_response', operation = 'backup metadata
 }
 
 function downloadUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw failure('invalid_response', 'OneDrive did not provide a download address.', { operation: 'backup download', reason: 'download_missing' });
+  }
   let url;
   try { url = new URL(value); } catch { /* handled below */ }
-  const host = url?.hostname;
-  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port ||
-      !(host.endsWith('.1drv.com') || host === 'onedrive.live.com' || host.endsWith('.storage.live.com') || host === 'my.microsoftpersonalcontent.com')) {
+  // Graph supplies the preauthenticated URL; its hostname varies by storage backend.
+  // Never send Microsoft tokens, browser credentials, or referrers to this URL.
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) {
     throw failure('invalid_response', 'OneDrive did not provide a safe download address.', { operation: 'backup download', reason: 'download_address' });
   }
   return url.href;

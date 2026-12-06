@@ -106,6 +106,7 @@ export function createCloudBackup({ provider, storage = globalThis.localStorage,
       : error.reason === 'timeout' ? 'request timed out'
       : error.reason === 'network' ? 'network or browser connection error'
       : error.reason === 'download_address' ? 'unrecognized download address'
+      : error.reason === 'download_missing' ? 'OneDrive did not return a download URL'
       : error.reason === 'file_version' ? 'missing or invalid file version'
       : error.reason === 'folder_id' ? 'missing app folder ID'
       : error.reason === 'file_size' ? 'missing or invalid file size'

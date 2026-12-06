@@ -101,8 +101,14 @@ test('rejects wildcard versions and an update response for an unrelated file', a
   await assert.rejects(setup([]).provider.write('{}', { version: { id: item.id, eTag: '*' } }), { code: 'invalid_version' });
   await assert.rejects(setup([json({ id: 'different', eTag: '"v2"' })]).provider.write('{}', { version: { id: item.id, eTag: item.eTag } }), { code: 'invalid_response' });
 });
-test('download host must be a recognized personal OneDrive host', async () => {
-  await assert.rejects(setup([json({ id: 'app' }), json({ ...item, '@microsoft.graph.downloadUrl': 'https://files.1drv.com.attacker.example/file' })]).provider.read(), { code: 'invalid_response' });
+test('uses the HTTPS download URL supplied by authenticated Graph without a fixed hostname list', async () => {
+  const supplied = { ...item, '@microsoft.graph.downloadUrl': 'https://new-content.example/download?signed=temporary' };
+  const { provider, calls } = setup([json({ id: 'app' }), json(supplied), new Response('{}'), json(supplied)]);
+  assert.equal((await provider.read()).text, '{}');
+  assert.equal(calls[2].url, supplied['@microsoft.graph.downloadUrl']);
+  assert.equal(calls[2].headers.Authorization, undefined);
+  assert.equal(calls[2].credentials, 'omit');
+  assert.equal(calls[2].referrerPolicy, 'no-referrer');
 });
 
 test('reads backups from the migrated personal OneDrive download host without credentials', async () => {
@@ -114,12 +120,18 @@ test('reads backups from the migrated personal OneDrive download host without cr
   assert.equal(calls[2].referrerPolicy, 'no-referrer');
 });
 
-test('rejects lookalike personal-content hosts and identifies the failed validation safely', async () => {
-  for (const host of ['my.microsoftpersonalcontent.com.attacker.example', 'attacker.microsoftpersonalcontent.com']) {
-    const { provider, calls } = setup([json({ id: 'app' }), json({ ...item, '@microsoft.graph.downloadUrl': 'https://' + host + '/secret' })]);
+test('rejects insecure or credential-bearing download URLs before sending a request', async () => {
+  for (const url of ['http://content.example/secret', 'https://user:secret@content.example/file', 'https://content.example:8443/file', 'not a URL']) {
+    const { provider, calls } = setup([json({ id: 'app' }), json({ ...item, '@microsoft.graph.downloadUrl': url })]);
     await assert.rejects(provider.read(), { code: 'invalid_response', operation: 'backup download', reason: 'download_address' });
     assert.equal(calls.length, 2);
   }
+});
+
+test('missing download URL has a distinct diagnostic and never causes a download', async () => {
+  const { provider, calls } = setup([json({ id: 'app' }), json({ ...item, '@microsoft.graph.downloadUrl': undefined })]);
+  await assert.rejects(provider.read(), { code: 'invalid_response', operation: 'backup download', reason: 'download_missing' });
+  assert.equal(calls.length, 2);
 });
 test('missing item during conditional write is a conflict and no creation fallback occurs', async () => {
   const { provider, calls } = setup([json({}, 404)]);
