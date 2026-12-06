@@ -17,6 +17,29 @@ function navigation(page) {
   return page.getByRole('navigation', { name: 'Views' }).filter({ visible: true });
 }
 
+for (const unavailable of [false, true]) {
+  test(`Custom dates opens the start-date picker${unavailable ? ' with a focus fallback when unavailable' : ''}`, async ({ page }) => {
+    await page.goto('/');
+    await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
+    await page.locator('#salesFrom').evaluate((input, unavailable) => {
+      const nativePicker = input.showPicker;
+      window.datePickerRequests = [];
+      input.showPicker = function () {
+        window.datePickerRequests.push({ id: this.id, visible: !!this.getClientRects().length, focused: document.activeElement === this });
+        if (unavailable) throw new DOMException('Picker unavailable', 'NotAllowedError');
+        nativePicker?.call(this);
+      };
+    }, unavailable);
+    await page.getByRole('combobox', { name: 'Sales date range' }).selectOption('custom');
+    expect(await page.evaluate(() => window.datePickerRequests)).toEqual([{ id: 'salesFrom', visible: true, focused: true }]);
+    await page.keyboard.press('Escape');
+    await expect(page.getByLabel('Start date', { exact: true })).toBeFocused();
+    await page.getByLabel('Start date', { exact: true }).fill('2026-12-01');
+    await expect(page.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-01');
+    await expect(page.locator('#salesDateLabel')).toContainText('2026');
+  });
+}
+
 test('Settings navigation exposes backups while History contains only wealth and sales', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

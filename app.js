@@ -875,15 +875,17 @@ function renderSales() {
 }
 $('salesFrom').onchange = $('salesTo').onchange = renderSales;
 $('salesFrom').oninput = $('salesTo').oninput = renderSales;
-$('salesFrom').onclick = $('salesTo').onclick = event => {
-  try { event.currentTarget.showPicker?.(); } catch { /* Native focus still opens the picker where showPicker is unsupported. */ }
-};
+function openSalesDatePicker(input) {
+  input.focus();
+  try { input.showPicker?.(); } catch { /* Keep the focused date field usable when the native picker is unavailable. */ }
+}
+$('salesFrom').onclick = $('salesTo').onclick = event => openSalesDatePicker(event.currentTarget);
 $('clearSalesFilter').onclick = () => {
   $('salesFrom').value = $('salesTo').value = ''; $('salesRange').value = 'all'; $('salesDateFilter').hidden = true; renderSales();
 };
 $('salesRange').onchange = () => {
   if ($('salesRange').value === 'all') $('clearSalesFilter').onclick();
-  else { $('salesDateFilter').hidden = false; $('salesFrom').focus(); }
+  else { $('salesDateFilter').hidden = false; openSalesDatePicker($('salesFrom')); }
 };
 function renderHistory() {
   renderSales();
