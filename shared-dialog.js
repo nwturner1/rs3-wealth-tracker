@@ -5,6 +5,7 @@ dialog.setAttribute('aria-labelledby', 'dialogTitle');
 dialog.innerHTML = `<div class="dialog-heading"><h2 id="dialogTitle"></h2><button type="button" class="dialog-close" aria-label="Close dialog">×</button></div><div id="dialogBody"></div>`;
 document.body.append(dialog);
 let restoreFocus;
+let dialogGeneration = 0;
 
 function fitViewport() {
   const viewport = window.visualViewport;
@@ -19,10 +20,17 @@ window.visualViewport?.addEventListener('scroll', fitViewport);
 function closeDialog() { dialog.close(); }
 dialog.querySelector('.dialog-close').onclick = closeDialog;
 dialog.addEventListener('close', () => {
+  // close is queued: a replacement form may already have opened by now.
+  if (dialog.open) return;
   document.documentElement.classList.remove('dialog-open');
   document.getElementById('dialogBody').replaceChildren();
-  const target = typeof restoreFocus === 'function' ? restoreFocus() : restoreFocus;
-  if (target?.isConnected) target.focus();
+  const generation = dialogGeneration, returnFocus = restoreFocus;
+  // Let native modal/pointer focus cleanup finish before focusing a rebuilt row.
+  requestAnimationFrame(() => {
+    if (dialog.open || generation !== dialogGeneration) return;
+    const target = typeof returnFocus === 'function' ? returnFocus() : returnFocus;
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  });
 });
 // Keep Tab cycling through the form instead of handing focus to browser chrome.
 dialog.addEventListener('keydown', event => {
@@ -40,6 +48,7 @@ dialog.addEventListener('click', event => {
 });
 
 export function openDialog({ title, content, submitLabel, onSubmit, returnFocus }) {
+  dialogGeneration++;
   if (!dialog.open) restoreFocus = returnFocus ?? document.activeElement;
   document.getElementById('dialogTitle').textContent = title;
   const body = document.getElementById('dialogBody');

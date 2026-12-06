@@ -1,6 +1,6 @@
 import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=93';
 import { prepareAppUpdate } from './app-updates.js?v=55';
-import { openDialog, closeDialog } from './shared-dialog.js?v=81';
+import { openDialog, closeDialog } from './shared-dialog.js?v=94';
 import { setupOneDriveBackup } from './onedrive-backup.js?v=93';
 import {
   INVESTMENTS, MAX_QUOTE_AGE, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts, marketValuation, marketWithFallbacks,
