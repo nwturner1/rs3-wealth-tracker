@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './browser-tests',
   testMatch: '**/*.spec.js',
+  reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: {
     serviceWorkers: 'block',
     trace: 'retain-on-failure'
