@@ -123,6 +123,37 @@ test('autosave writes the linked backup and saves later changes', async ({ page,
   await expect(page.locator('#autoBackupStatus')).toContainText('Autosave on');
 });
 
+test('Clear all items stays disabled until linked autosave is turned off', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File-handle permission checks are available in Chromium.');
+  await page.goto('/');
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  const clear = page.getByRole('button', { name: 'Clear all items', exact: true });
+  await expect(clear).toBeEnabled();
+  await page.getByRole('button', { name: 'Enable test autosave', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
+  await expect(clear).toBeDisabled();
+  await expect(page.locator('#clearPortfolioHelp')).toContainText('Turn off autosave');
+  const readBackup = () => page.evaluate(async () => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
+    return (await handle.getFile()).text();
+  });
+  const backup = await readBackup();
+  page.on('dialog', dialog => dialog.accept());
+  await clear.evaluate(button => button.onclick());
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-sales')))).toHaveLength(1);
+  expect(await readBackup()).toBe(backup);
+  await page.reload();
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Autosave on');
+  await expect(clear).toBeDisabled();
+  await page.getByRole('button', { name: 'Turn off autosave', exact: true }).click();
+  await expect(clear).toBeEnabled();
+  await expect(page.locator('#clearPortfolioHelp')).toBeHidden();
+  await clear.click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-sales')))).toEqual([]);
+  expect(await readBackup()).toBe(backup);
+});
+
 test('autosave leaves a backup changed outside the app untouched', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'File-handle permission checks are available in Chromium.');
   await page.goto('/');
@@ -141,6 +172,8 @@ test('autosave leaves a backup changed outside the app untouched', async ({ page
   await page.getByRole('button', { name: 'Add Coins to Invested', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Add item', exact: true }).click();
   await expect(page.locator('#autoBackupStatus')).toContainText('autosave paused');
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Clear all items', exact: true })).toBeDisabled();
   const actual = await page.evaluate(async () => {
     const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
     return (await handle.getFile()).text();

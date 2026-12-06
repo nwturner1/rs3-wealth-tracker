@@ -62,6 +62,8 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
   const restoreFile=document.getElementById('restoreAutoBackup');
   const stop=document.getElementById('stopAutoBackup');
   const message=document.getElementById('autoBackupStatus');
+  const clear=document.getElementById('clearPortfolio');
+  const clearHelp=document.getElementById('clearPortfolioHelp');
   panel.hidden=false;
 
   let link=null,busy=false,queued=false,conflict=false,permissionNeeded=false;
@@ -74,6 +76,9 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
     resume.hidden=!link||!permissionNeeded;
     restoreFile.hidden=!link||!conflict||permissionNeeded;
     stop.hidden=!link;
+    clear.disabled=busy||!!link;
+    clearHelp.hidden=!clear.disabled;
+    clearHelp.textContent=link?'Turn off autosave before clearing all items.':'Checking autosave before clearing items…';
     for(const button of [choose,resume,restoreFile,stop])button.disabled=busy;
   }
   async function remember(record){

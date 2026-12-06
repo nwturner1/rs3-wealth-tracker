@@ -1,4 +1,4 @@
-import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=80';
+import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=88';
 import { prepareAppUpdate } from './app-updates.js?v=55';
 import { openDialog, closeDialog } from './shared-dialog.js?v=81';
 import {
@@ -1098,9 +1098,8 @@ if (typeof window.showOpenFilePicker === 'function') {
   };
 }
 $('clearPortfolio').onclick = () => {
-  const backupWarning = isPublishedTracker ? ' A linked autosave backup may also be updated.'
-    : $('stopAutoBackup').hidden ? '' : ' The test backup may also be updated.';
-  if ((!usingExample || !$('stopAutoBackup').hidden) && !confirm('Clear all holdings, active flips, balances, sales, and wealth history?' + backupWarning)) return;
+  if ($('clearPortfolio').disabled) return;
+  if (!usingExample && !confirm('Clear all holdings, active flips, balances, sales, and wealth history?')) return;
   replacePortfolio(validatePortfolio({ holdings: [] }, game.id));
   saveReplacement('Portfolio cleared · add items under Long-term Holdings or Active Flips');
 };
