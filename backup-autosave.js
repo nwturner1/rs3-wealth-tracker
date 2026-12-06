@@ -118,7 +118,7 @@ export function setupBackupAutosave({serialize,restore,previewFile,canAutoRestor
     if(permissionNeeded)tell('Allow file access to resume autosave.');
     return !permissionNeeded;
   }
-  async function sync(){
+  async function sync({readOnly=false}={}){
     if(!link||!await checkPermission())return;
     const {handle,hash}=link;
     const beforeRead=serialize();
@@ -130,10 +130,11 @@ export function setupBackupAutosave({serialize,restore,previewFile,canAutoRestor
       tell('Autosave on · '+handle.name);
       return;
     }
+    let clean=data===null;
+    const currentEditHash=await editHash(data);
+    if(link.editHash)clean=currentEditHash===link.editHash;
+    else if(hash&&startupText!==null&&await checksum(startupText)===hash)clean=sameBackupEdits(data,startupText);
     if(existingHash!==hash&&existing!==''){
-      let clean=data===null;
-      if(link.editHash)clean=await editHash(data)===link.editHash;
-      else if(hash&&startupText!==null&&await checksum(startupText)===hash)clean=sameBackupEdits(data,startupText);
       if(!clean||!sameBackupEdits(serialize(),beforeRead)){changedOnDisk();return;}
       if(!canAutoRestore()){tell('A newer backup is available. Finish editing to restore it automatically.');return;}
       // Recheck after hashing and before replacing any local data.
@@ -150,6 +151,15 @@ export function setupBackupAutosave({serialize,restore,previewFile,canAutoRestor
       return;
     }
     if(existingHash!==hash){changedOnDisk();return;}
+    // A desktop sync client may still be downloading a newer cloud file. Do not
+    // turn background price/history refreshes into uploads of an old portfolio.
+    if(clean){
+      if(!link.editHash)await remember({handle,hash,editHash:currentEditHash});
+      conflict=false;
+      tell('Autosave on · '+handle.name);
+      return;
+    }
+    if(readOnly)return;
 
     const dataHash=await checksum(data);
     const stream=await handle.createWritable({mode:'exclusive'});
@@ -226,6 +236,8 @@ export function setupBackupAutosave({serialize,restore,previewFile,canAutoRestor
   window.addEventListener('focus',()=>{if(link)queue();});
   document.addEventListener('visibilitychange',()=>{if(link&&!document.hidden)queue();});
   document.addEventListener('close',()=>{if(link)queue();},true);
+  // OneDrive can deliver the file after the app's initial foreground check.
+  setInterval(()=>{if(link&&!document.hidden&&!busy)run(()=>sync({readOnly:true}));},5000);
   run(async()=>{
     const saved=await transaction('readonly',store=>store.get('backup'));
     if(saved)link=previewFile?{handle:await previewFile(),hash:saved.hash,editHash:saved.editHash}:saved;

@@ -2,7 +2,7 @@ import { createOneDriveAuth } from './onedrive-auth.js?v=93';
 import { createOneDriveProvider } from './onedrive-provider.js?v=99';
 import { createCloudBackup } from './cloud-backup.js?v=101';
 import { setBackupClearLock } from './backup-controls.js?v=93';
-import { sameBackupEdits } from './backup-autosave.js?v=101';
+import { sameBackupEdits } from './backup-autosave.js?v=103';
 
 export function setupOneDriveBackup({ serialize, validate, restore, isEditing = () => false }) {
   const $ = id => document.getElementById(id);

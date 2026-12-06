@@ -29,6 +29,8 @@ Your portfolio is saved in your browser. Use **Settings** to save or restore a b
 
 Direct OneDrive autosave stores its backup in the application's OneDrive **Apps** folder. To share that backup with desktop file autosave, select that same file in your locally synced OneDrive folder. A backup saved elsewhere is a separate file. Allow OneDrive to finish syncing before switching devices.
 
+Desktop file autosave checks the local file for incoming changes while the app is visible. Price refreshes and automatic snapshots do not rewrite an otherwise unchanged portfolio. They remain saved in the browser and are included with the next portfolio edit. The local file can still lag behind the cloud while the desktop OneDrive client is syncing. For server-checked conflict protection when switching devices, use direct OneDrive autosave on both devices. If you also keep desktop file autosave, a separate file can serve as an additional local backup.
+
 Once connected or linked, opening or returning to the app checks for changes in that backup. A changed backup restores automatically when this device has no unsynced user edits. Automatic price refreshes and wealth snapshots do not prevent this. Active edit dialogs defer restoration until they close. An empty device can adopt an existing backup on its first connection. If both devices have different unsynced edits, or a populated device has never synced with that backup, the app keeps the conflict and manual restore controls.
 
 Manual **Download a copy** and **Choose file** import remain available with either method. **Clear all items** is disabled while either autosave method is enabled.

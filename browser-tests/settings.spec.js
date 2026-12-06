@@ -251,6 +251,51 @@ test('file autosave automatically adopts a valid external change on return and r
   await expect.poll(quantity).toBe(80);
 });
 
+test('desktop startup does not upload a snapshot-only change before a delayed OneDrive download arrives', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File handles require Chromium.');
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('test-file-sync-seeded')) {
+      localStorage.setItem('rs3-holdings', JSON.stringify([{ id: 995, name: 'Coins', category: 3, quantity: 10, unit: 1, automatic: false }]));
+      localStorage.setItem('test-file-sync-seeded', 'yes');
+    }
+    window.backupWriteCount = 0;
+    const write = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (...args) {
+      if (this.name === 'rs3-preview-backup.json' && !window.deliveringOneDriveFile) window.backupWriteCount++;
+      return write.apply(this, args);
+    };
+  });
+  await page.goto('/');
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable test autosave', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
+  const previous = await page.evaluate(async () => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
+    return (await handle.getFile()).text();
+  });
+  const tomorrow = Date.now() + 86400000;
+  await page.addInitScript(timestamp => {
+    const OriginalDate = Date;
+    window.Date = class extends OriginalDate {
+      constructor(...args) { super(...(args.length ? args : [timestamp])); }
+      static now() { return timestamp; }
+    };
+  }, tomorrow);
+  await page.reload();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Autosave on');
+  expect(await page.evaluate(() => window.backupWriteCount)).toBe(0);
+  const mobile = JSON.parse(previous); mobile.portfolios.rs3.holdings[0].quantity = 70;
+  await page.evaluate(async text => {
+    window.deliveringOneDriveFile = true;
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
+    const writer = await handle.createWritable(); await writer.write(text); await writer.close();
+    window.deliveringOneDriveFile = false;
+  }, JSON.stringify(mobile));
+  // No second focus event: the desktop sync client finishes after app startup.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings'))[0].quantity), { timeout: 12000 }).toBe(70);
+  expect(await page.evaluate(() => window.backupWriteCount)).toBe(0);
+});
+
 test('Clear all items stays disabled until linked autosave is turned off', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'File-handle permission checks are available in Chromium.');
   await page.goto('/');

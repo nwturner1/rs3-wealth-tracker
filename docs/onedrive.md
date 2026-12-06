@@ -4,6 +4,8 @@ OneDrive is optional and runs entirely in the browser on GitHub Pages. There is 
 
 Prefer local file autosave on desktop browsers that support it: it updates a chosen backup directly and avoids a separate Microsoft sign-in. A file in the desktop OneDrive sync folder can still receive cloud protection through OneDrive itself. Direct OneDrive autosave primarily serves browsers without local file autosave, particularly mobile browsers. Its backup lives in the application's OneDrive Apps folder. Desktop file autosave must select that same synced file if both methods are to share a backup.
 
+Local file autosave cannot check whether the desktop OneDrive client has downloaded the newest cloud version. It avoids background writes of price/history-only changes and checks the local file every five seconds while visible, without writing from those polling checks. A newly delivered backup can then restore without another focus event. Genuine desktop edits still rely on the sync client having an up-to-date local file. Use direct OneDrive autosave on both devices when server-checked conflict protection is required.
+
 ## Configuration and deployment
 
 The public Entra client ID is `9cefd23f-3946-47aa-969f-da26aab56e1b`, the authority is `https://login.microsoftonline.com/consumers`, and the registered **SPA** callback must remain exactly `https://nwturner1.github.io/rs3-wealth-tracker/redirect.html`. Do not enable an implicit flow or add a client secret. The app uses MSAL Browser 5.31.0's authorization-code flow with PKCE. Work/school accounts and broader file scopes are not supported.
