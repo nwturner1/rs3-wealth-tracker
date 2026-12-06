@@ -22,16 +22,30 @@ for (const unavailable of [false, true]) {
     await page.goto('/');
     await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
     await page.locator('#salesFrom').evaluate((input, unavailable) => {
-      const nativePicker = input.showPicker;
+      const nativePicker = input.showPicker, measure = input.getBoundingClientRect.bind(input);
       window.datePickerRequests = [];
+      input.getBoundingClientRect = function () {
+        const bounds = measure();
+        window.datePickerAnchor = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+        return bounds;
+      };
       input.showPicker = function () {
-        window.datePickerRequests.push({ id: this.id, visible: !!this.getClientRects().length, focused: document.activeElement === this });
+        // Do not read layout here: that would hide the stale-anchor regression.
+        window.datePickerRequests.push({ id: this.id, anchor: window.datePickerAnchor, focused: document.activeElement === this });
         if (unavailable) throw new DOMException('Picker unavailable', 'NotAllowedError');
         nativePicker?.call(this);
       };
     }, unavailable);
     await page.getByRole('combobox', { name: 'Sales date range' }).selectOption('custom');
-    expect(await page.evaluate(() => window.datePickerRequests)).toEqual([{ id: 'salesFrom', visible: true, focused: false }]);
+    const requests = await page.evaluate(() => window.datePickerRequests);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ id: 'salesFrom', focused: false, anchor: { width: expect.any(Number), height: expect.any(Number) } });
+    expect(requests[0].anchor.x).toBeGreaterThan(0);
+    expect(requests[0].anchor.y).toBeGreaterThan(0);
+    expect(requests[0].anchor.width).toBeGreaterThan(0);
+    expect(requests[0].anchor.height).toBeGreaterThan(0);
+    expect(requests[0].anchor).toEqual(await page.locator('#salesFrom').boundingBox());
+    expect(requests[0].anchor.y + requests[0].anchor.height).toBeLessThanOrEqual(await page.evaluate(() => innerHeight));
     await page.keyboard.press('Escape');
     await expect(page.getByLabel('Start date', { exact: true })).not.toBeFocused();
     await page.getByLabel('Start date', { exact: true }).fill('2026-12-01');

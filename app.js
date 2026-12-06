@@ -876,6 +876,10 @@ function renderSales() {
 $('salesFrom').onchange = $('salesTo').onchange = renderSales;
 $('salesFrom').oninput = $('salesTo').oninput = renderSales;
 function openSalesDatePicker(input) {
+  // Resolve the newly revealed field's layout before the native picker reads its anchor.
+  input.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const bounds = input.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
   try { input.showPicker?.(); } catch { /* Leave focus unchanged so an unavailable picker does not select a date segment. */ }
 }
 $('salesFrom').onclick = $('salesTo').onclick = event => openSalesDatePicker(event.currentTarget);
