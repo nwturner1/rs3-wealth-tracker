@@ -127,5 +127,5 @@ main{position:relative;top:var(--pull-offset,0px);transition:top 180ms ease}
 @media(max-width:440px){.sales-row-actions{flex-direction:column;align-items:flex-end;gap:4px}.sales-row-actions time{padding-top:0}}
 .sales-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;gap:10px;margin-bottom:16px}
 .sales-filters label{min-width:0;margin:0}
-.sales-filters input{min-width:0}
-@media(max-width:440px){.sales-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-filters button{grid-column:1/-1;justify-self:end;padding:6px 10px;font-size:12px}}
+.sales-filters input{display:block;min-width:0;max-width:100%;min-height:44px}
+@media(max-width:440px){.sales-filters{grid-template-columns:minmax(0,1fr);gap:12px}.sales-filters button{grid-column:1/-1;justify-self:end;padding:6px 10px;font-size:12px}}

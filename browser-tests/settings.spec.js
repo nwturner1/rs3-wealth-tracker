@@ -57,3 +57,23 @@ test('the retired Alerts selection opens Settings', async ({ page }) => {
   await expect(page.locator('#settings')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Alerts', exact: true })).toHaveCount(0);
 });
+
+for (const width of [320, 390]) {
+  test(`mobile date filters have separate rows and remain usable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/');
+    await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
+    const from = page.getByLabel('From', { exact: true }), to = page.getByLabel('To', { exact: true });
+    await from.fill('2026-12-05'); await to.fill('2026-12-05');
+    for (const field of [from, to]) {
+      const sizes = await field.evaluate(input => ({ content: input.scrollWidth, available: input.clientWidth }));
+      expect(sizes.content).toBeLessThanOrEqual(sizes.available);
+    }
+    const first = await from.boundingBox(), second = await to.boundingBox();
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height + 8);
+    await expect(page.locator('#salesRows .sales-row')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    await expect(from).toHaveValue(''); await expect(to).toHaveValue('');
+  });
+}
