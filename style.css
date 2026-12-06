@@ -8,7 +8,14 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html { background: var(--bg); }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px system-ui, -apple-system, sans-serif; }
+.status-bar-surface { display: none; }
+@media (pointer: coarse) {
+  /* A full-width opaque edge lets iOS tint its status bar instead of blurring the page.
+     WebKit's solid-background sampler requires a surface taller than 10px. */
+  .status-bar-surface { display: block; position: fixed; inset: 0 0 auto; height: max(11px, env(safe-area-inset-top)); z-index: 7; background: var(--bg); pointer-events: none; }
+}
 main { max-width: 1000px; margin: auto; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)); position: relative; top: var(--pull-offset, 0px); }
 header, .page-heading, .trading-heading, .chart-card-heading, .sales-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 h1 { font-size: 21px; letter-spacing: -.6px; margin: 0; }
@@ -164,7 +171,7 @@ html.dialog-open { overflow: hidden; }
 .editor-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .editor-actions button { font-size: 12px; }
 @media (min-width: 641px) {
-  main { padding: 16px 24px 32px; }
+  main { padding: max(16px, env(safe-area-inset-top)) 24px 32px; }
   html { scroll-padding-bottom: 16px; }
   .app-nav { position: static; border: 0; border-bottom: 1px solid var(--line); padding: 0 0 8px; margin: 12px 0; gap: 4px; background: transparent; }
   .app-nav button { display: flex; align-items: center; justify-content: center; font-size: 13px; gap: 7px; min-height: 40px; padding: 6px; }
