@@ -16,7 +16,7 @@ function setup() {
     document: {
       addEventListener: (type, handler) => { events[type] = handler; },
       documentElement: {
-        classList: { add: value => classes.add(value), remove: value => classes.delete(value) },
+        classList: { add: value => classes.add(value), remove: value => classes.delete(value), contains: value => classes.has(value) },
         style: { setProperty: (key, value) => styles.set(key, value), removeProperty: key => styles.delete(key) }
       }
     }
@@ -49,6 +49,22 @@ test('an established downward pull tolerates sideways movement', () => {
   gesture.send('touchmove', 72, 190);
   gesture.send('touchend');
   assert.equal(gesture.calls(), 1);
+});
+
+test('open dialogs keep their touch scrolling and cancel any pending background pull', () => {
+  for (const pending of [false, true]) {
+    const gesture = setup();
+    if (pending) { gesture.send('touchstart'); gesture.send('touchmove', 40, 180); }
+    gesture.classes.add('dialog-open');
+    if (!pending) gesture.send('touchstart');
+    let prevented = false;
+    gesture.send('touchmove', 40, 200, { preventDefault() { prevented = true; } });
+    gesture.send('touchend');
+    assert.equal(prevented, false);
+    assert.equal(gesture.calls(), 0);
+    assert.equal(gesture.indicator.hidden, true);
+    assert.equal(gesture.classes.has('pulling'), false);
+  }
 });
 
 test('short, horizontal, cancelled, busy and scrolled gestures do not refresh', () => {

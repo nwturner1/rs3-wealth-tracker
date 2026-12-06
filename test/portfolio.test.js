@@ -108,7 +108,7 @@ test('Wiki trades use the newest timestamp and discard invalid quotes', () => {
   assert.deepEqual(reportedTrades({ high: 1200.5, highTime: now, low: 1300, lowTime: null }, now), []);
 });
 
-test('automatic holding prices retain saved values on stale or missing quotes', () => {
+test('automatic holding prices use available quotes and retain saved values when missing', () => {
   const holdings = [
     holding(1, 'Fresh', 50, 2, 7, true),
     holding(2, 'Stale', 50, 2, 7, true),
@@ -123,12 +123,12 @@ test('automatic holding prices retain saved values on stale or missing quotes', 
     4:[trade(150, now)], 6:[trade(2, now)], 995:[trade(2, now)]
   }, now);
   assert.deepEqual(holdings.map((_, index) => updates[index] ?? null), [
-    { unit:100, time:now, method:'Latest instant buy' }, null,
+    { unit:100, time:now, method:'Latest instant buy' }, { unit:125, time:stale, method:'Latest instant buy' },
     { unit:140, time:stale, method:'Latest instant sell' }, null, null, null, null
   ]);
 });
 
-test('GE trading capital multiplies the newest quote by each active flip quantity', () => {
+test('GE trading capital multiplies midpoint or single quotes by each active flip quantity', () => {
   const latestMarket = {
     itemTrades: {
       4151:reportedTrades({ high:4000, highTime:now-10, low:3000, lowTime:now-1 }, now),
@@ -136,11 +136,11 @@ test('GE trading capital multiplies the newest quote by each active flip quantit
     }
   };
   const flips = [{id:4151,quantity:3,buy:8000,target:9000}, {id:561,quantity:10}, {id:536,quantity:4}];
-  assert.equal(tradingCapital(flips, latestMarket), 16_000);
-  assert.equal(tradingCapital(flips, null), 0);
+  assert.equal(tradingCapital(flips, latestMarket, now), 17_500);
+  assert.equal(tradingCapital(flips, null, now), 0);
   assert.deepEqual(cachedTrades(561,{latestTrades:{561:trade(700, now)}}),[trade(700, now)]);
   const legacy = {trades:[{id:4151,...trade(4000, now-10)},{id:4151,...trade(3000, now-1, 'Instant sell')}]};
-  assert.equal(tradingCapital(flips, legacy), 9000);
+  assert.equal(tradingCapital(flips, legacy, now), 10500);
 });
 
 test('refresh counts distinct tracked IDs and only fresh tradeable quotes', () => {
@@ -149,8 +149,8 @@ test('refresh counts distinct tracked IDs and only fresh tradeable quotes', () =
   const market = {at:now*1000, itemTrades:{
     995:[trade(1, now)], 1044:[trade(2000, now)], 565:[trade(4000, stale)], 4151:[trade(1600, now)]
   }};
-  assert.deepEqual(marketQuoteCounts(holdings, flips, market), {quoted:2, tracked:5});
-  assert.deepEqual(marketQuoteCounts(holdings, flips, null), {quoted:0, tracked:5});
+  assert.deepEqual(marketQuoteCounts(holdings, flips, market, now), {quoted:2, tracked:5});
+  assert.deepEqual(marketQuoteCounts(holdings, flips, null, now), {quoted:0, tracked:5});
 });
 
 test('Recent trades preserves tracking, the 1,000 GP floor, and newest-first order', () => {

@@ -6,11 +6,12 @@ import test from 'node:test';
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const start = app.indexOf('  function autoScroll(');
 const handler = app.slice(start, app.indexOf('  const move = event =>', start));
-function setup({ x = 100, y = 780, navTop = 800, bounds = { left: 20, right: 600, top: -500, bottom: 2000 }, blocked = false } = {}) {
+function setup({ x = 100, y = 780, navTop = 800, navPosition = 'fixed', bounds = { left: 20, right: 600, top: -500, bottom: 2000 }, blocked = false } = {}) {
   let moves = 0;
   const context = {
     ghost: {}, lastPoint: { clientX: x, clientY: y }, scrollFrame: 1, lastScrollAt: 0,
     scrollY: 600, innerHeight: 800,
+    getComputedStyle: () => ({ position: navPosition }),
     row: { parentElement: { getBoundingClientRect: () => bounds } },
     document: { documentElement: { scrollHeight: blocked ? 1400 : 4000 }, querySelector: () => ({ getBoundingClientRect: () => ({ top: navTop, height: 800 - navTop }) }) },
     window: { scrollBy: (_, amount) => { if (!blocked) context.scrollY += amount; } },
@@ -28,6 +29,13 @@ test('dragging near either screen edge scrolls and updates the drop preview with
     assert(y < 64 ? drag.context.scrollY < 600 : drag.context.scrollY > 600);
     assert.equal(drag.moves(), 2);
   }
+});
+
+test('static desktop navigation does not shrink the drag-scroll viewport', () => {
+  const drag = setup({ y: 400, navTop: 80, navPosition: 'static' });
+  drag.tick(100);
+  assert.equal(drag.moves(), 0);
+  assert.equal(drag.context.scrollY, 600);
 });
 
 test('drag scrolling uses the visible area above the mobile navigation', () => {

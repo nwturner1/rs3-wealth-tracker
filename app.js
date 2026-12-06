@@ -1,12 +1,13 @@
 import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=80';
 import { prepareAppUpdate } from './app-updates.js?v=55';
+import { openDialog, closeDialog } from './shared-dialog.js?v=81';
 import {
-  INVESTMENTS, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts,
-  ownedCategory, portfolioValues, priceFromTrade, readFlips, readPortfolio, readSales, recentTrades, reportedTrades, saleValues, salesSummary, trackerGame, tradingCapital
-} from './portfolio.js?v=79';
+  INVESTMENTS, MAX_QUOTE_AGE, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts, marketValuation, marketWithFallbacks,
+  ownedCategory, portfolioValues, readFlips, readPortfolio, readSales, recentTrades, reportedTrades, saleAmounts, saleValues, salesSummary, trackerGame, tradingCapital
+} from './portfolio.js?v=83';
 
 const $ = id => document.getElementById(id);
-const addToInvestments = () => ($('holdingDestination')?.value ?? 'invested') === 'invested';
+const addToInvestments = () => ($('holdingDestination')?.value ?? (['owned', 'invested'].includes($('holdingFilter')?.value) ? $('holdingFilter').value : sessionStorage.getItem('rs3-holdings-group') ?? 'invested')) === 'invested';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const game = trackerGame(new URLSearchParams(location.search).get('game') ?? load('rs3-game', 'rs3'));
 const gameKey = (key, id = game.id) => id + '-' + key;
@@ -31,6 +32,8 @@ let catalog = load(gameKey('item-catalog'), null), catalogRequest = null;
 let removedHistory = [], removedFlip = null, usingExample = !initialPortfolio;
 const gp = v => Math.abs(v) >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.round(v).toLocaleString('en-US');
 const total = (items = holdings, positions = flips) => holdingsValue(items) + tradingCapital(positions, market);
+const flipValuation = item => marketValuation(cachedTrades(item.id, market), Date.now()/1000, market?.valuations?.[item.id]);
+const unpricedPositions = () => holdings.filter(item => item.quantity > 0 && item.unit === null).length + flips.filter(item => item.quantity > 0 && flipValuation(item).unit === null).length;
 const pct = (v, t) => t ? 100 * v / t : 0;
 function status(message) {
   const line = $('status');
@@ -38,6 +41,7 @@ function status(message) {
 }
 function snapshot() {
   if (usingExample) return;
+  if (unpricedPositions()) { queueBackup(); return; }
   if (holdings.length || flips.length || history.length) {
     const d = new Date(), key = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
     history = history.filter(x => x.date !== key).concat({ date: key, value: total() }).slice(-730);
@@ -48,7 +52,8 @@ function snapshot() {
 function renderMarketSummary() {
   const { quoted, tracked } = marketQuoteCounts(holdings, flips, market);
   const failed = failedRefreshAt !== null, checked = new Date(market?.at);
-  const summary = `${quoted} of ${tracked} quotes ${failed ? 'saved' : 'live'}`;
+  const missing = unpricedPositions();
+  const summary = `${quoted} of ${tracked} quotes ${failed ? 'saved' : 'fresh'}${missing ? ` · ${missing} unpriced position${missing === 1 ? '' : 's'} excluded from total` : ''}`;
   const line = $('lastMarketCheck');
   if (Number.isFinite(checked.getTime())) {
     const time = document.createElement('time');
@@ -58,9 +63,7 @@ function renderMarketSummary() {
   } else line.textContent = summary + ' · Not updated yet';
   line.hidden = false;
 }
-function applyMarket(m, updates) {
-  save(gameKey('market'), m);
-  market = m;
+function syncHoldingPrices(updates) {
   for (const [index, holding] of holdings.entries()) {
     const quote = updates[index];
     if (!holding.automatic || !quote) continue;
@@ -68,6 +71,11 @@ function applyMarket(m, updates) {
     holding.unit = quote.unit; holding.tradeTime = quote.time; holding.method = quote.method;
     updateEditorPrice(index, previousUnit, holding);
   }
+}
+function applyMarket(m, updates) {
+  save(gameKey('market'), m);
+  market = m;
+  syncHoldingPrices(updates);
   if (!usingExample) save(gameKey('holdings'), holdings);
   snapshot(); render();
 }
@@ -77,7 +85,7 @@ async function wiki(path) { const r = await fetch('https://prices.runescape.wiki
 async function refresh() {
   checkForAppUpdate();
   if (busy) return;
-  if (!holdings.length && !flips.length) { renderTrades(); status('Add an item under Holdings or Flipping to check prices'); return; }
+  if (!holdings.length && !flips.length) { renderTrades(); status('Add an item under Long-term Holdings or Active Flips to check prices'); return; }
   busy = true; document.documentElement.dataset.refreshing = 'true'; status('Checking Wiki prices…');
   try {
     const latest = (await wiki('/latest')).data;
@@ -88,15 +96,15 @@ async function refresh() {
       if (trades.length) itemTrades[id] = trades;
     }
     const updates = holdingPriceUpdates(holdings, itemTrades, now);
-    const nextMarket = { at: Date.now(), itemTrades };
-    const projected = holdings.reduce((s, h, index) => s + (updates[index]?.unit ?? h.unit) * h.quantity, 0) + tradingCapital(flips, nextMarket);
+    const nextMarket = marketWithFallbacks(itemTrades, market, new Set([...holdings, ...flips].map(item => item.id)), now);
+    const projected = holdingsValue(holdings.map((holding, index) => ({ ...holding, ...updates[index] }))) + tradingCapital(flips, nextMarket);
     if (!Number.isSafeInteger(projected)) throw Error('Updated total too large');
     applyMarket(nextMarket, updates); updateFlipPrices(); renderTrades();
     failedRefreshAt = null; status('');
   } catch (e) {
     failedRefreshAt = Date.now();
     status('Live prices unavailable · try refreshing again');
-    $('tradeStatus').textContent = 'Refresh failed. Showing saved reports, if available.';
+
   } finally {
     renderMarketSummary(); renderHoldingQuoteStatus(); busy = false; document.documentElement.dataset.refreshing = 'false';
   }
@@ -104,8 +112,16 @@ async function refresh() {
 function openPortfolio() {
   const firstOpen = $('app').hidden;
   $('app').hidden = false;
+  if (market) {
+    const quotes = Object.fromEntries(holdings.map(item => [item.id, cachedTrades(item.id, market)]));
+    const updates = holdingPriceUpdates(holdings, quotes, Date.now()/1000);
+    if (Number.isSafeInteger(total(holdings.map((holding, index) => ({ ...holding, ...updates[index] }))))) {
+      syncHoldingPrices(updates);
+      if (!usingExample) save(gameKey('holdings'), holdings);
+    }
+  }
   render(); renderEditor(); renderFlips(); renderTrades(); renderMarketSummary(); snapshot(); renderHistory();
-  status(usingExample ? '' : 'Portfolio saved on this device');
+  status('');
   if (firstOpen) queueMicrotask(refresh);
 }
 async function itemCatalog() {
@@ -123,16 +139,15 @@ async function itemCatalog() {
 }
 async function searchItems(view) {
   const isFlip = view === 'flipping';
-  const input = $(isFlip ? 'flipSearch' : 'itemSearch');
-  const box = $(isFlip ? 'flipSearchResults' : 'searchResults');
-  const message = $(isFlip ? 'flipSearchStatus' : 'searchStatus');
+  const input = $('itemSearch'), box = $('searchResults'), message = $('searchStatus');
+  if (!input || input.dataset.view !== view) return;
   const query = input.value.trim(); box.replaceChildren();
   const term = normalize(query), isId = /^\d+$/.test(query);
   if (!isId && term.length < 2) { message.textContent = 'Enter at least two characters, or an item ID.'; return; }
   message.textContent = 'Searching item catalog…';
   try {
     const items = await itemCatalog();
-    if (input.value.trim() !== query) return;
+    if (!input.isConnected || input.value.trim() !== query) return;
     const matches = items.filter(x => (!isFlip || x.id !== 995) && (isId ? x.id === Number(query) : normalize(x.name).includes(term))).sort((a, b) => Number(normalize(b.name) === term) - Number(normalize(a.name) === term) || a.name.localeCompare(b.name));
     const tracked = isFlip ? flips : holdings;
     const invested = addToInvestments();
@@ -146,7 +161,9 @@ async function searchItems(view) {
       button.setAttribute('aria-label', (button.disabled ? 'Tracked ' : 'Add ') + item.name + (isFlip ? '' : ' to ' + destination));
       button.onclick = () => {
         if (!button.isConnected) return;
-        if (isFlip) addFlip(item); else addItem(item, invested);
+        editPosition(isFlip ? 'flip' : 'holding', -1, isFlip
+          ? { id: item.id, name: item.name, quantity: 1, buy: null, target: null }
+          : createHolding(item, invested));
       };
       row.append(itemLabel(item), button); box.append(row);
     }
@@ -169,15 +186,7 @@ function itemLabel(item) {
   return label;
 }
 function editedHoldings() {
-  const copy = holdings.map((h, i) => {
-    const quantity = Number(document.querySelector(`[data-q="${i}"]`).value), unit = h.id === 995 ? 1 : Number(document.querySelector(`[data-u="${i}"]`).value);
-    if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(unit) || unit < 0 || !Number.isSafeInteger(quantity * unit)) throw Error('Use nonnegative whole GP and quantities');
-    const costInput = document.querySelector(`[data-c="${i}"]`), cost = costInput?.value.trim() ? Number(costInput.value) : null;
-    if (cost !== null && (!Number.isSafeInteger(cost) || cost < 0)) throw Error('Use nonnegative whole GP for cost per item');
-    return { ...h, quantity, unit, cost, automatic: h.id !== 995 && !!document.querySelector(`[data-a="${i}"]`)?.checked };
-  });
-  if (!Number.isSafeInteger(total(copy))) throw Error('Total too large');
-  return copy;
+  return holdings.map(holding => ({ ...holding }));
 }
 function savePortfolioData() {
   save(gameKey('legacy-investment-gp'), legacyInvestmentGP);
@@ -189,22 +198,28 @@ function savePortfolioData() {
   }
 }
 function savePortfolio() { savePortfolioData(); snapshot(); render(); renderTrades(); renderMarketSummary(); }
-function addItem(item, invested, buyPrice = null) {
+function createHolding(item, invested, buyPrice = null) {
+  const automatic = item.id !== 995;
+  const quote = automatic ? marketValuation(cachedTrades(item.id, market), Date.now()/1000, market?.valuations?.[item.id] ?? { unit: item.unit, time: item.tradeTime, method: item.method }) : null;
+  return { id: item.id, name: item.name, category: invested ? INVESTMENTS : ownedCategory(item.id, game.id), quantity: 1,
+    unit: automatic ? quote.unit : 1, automatic, cost: buyPrice,
+    ...(quote?.time ? { tradeTime: quote.time, method: quote.method } : {}) };
+}
+function addItem(item, invested, buyPrice = null, details = {}) {
   try {
-    if (hasHolding(holdings, item.id, invested)) return;
+    if (hasHolding(holdings, item.id, invested)) throw Error(item.name + ' is already tracked in this section');
     if (buyPrice !== null && (!Number.isSafeInteger(buyPrice) || buyPrice < 0)) throw Error('Use nonnegative whole GP for cost per item');
-    holdings = editedHoldings();
-    const automatic = item.id !== 995;
-    const trade = automatic ? cachedTrades(item.id, market)[0] : null;
-    const q = priceFromTrade(trade);
-    const holding = { id: item.id, name: item.name, category: invested ? INVESTMENTS : ownedCategory(item.id, game.id), quantity: 1, unit: automatic ? (q?.unit ?? 0) : 1, automatic, cost: buyPrice };
-    if (!Number.isSafeInteger(total() + holding.unit)) throw Error('Total too large');
-    if (q) { holding.tradeTime = q.time; holding.method = q.method; }
-    holdings.unshift(holding);
+    const holding = { ...createHolding(item, invested, buyPrice), ...details };
+    if (holding.id === 995) { holding.unit = 1; holding.automatic = false; }
+    if (!Number.isSafeInteger(holding.quantity) || holding.quantity < 0 || !(holding.automatic && holding.unit === null) && (!Number.isSafeInteger(holding.unit) || holding.unit < 0)) throw Error('Use nonnegative whole GP and quantities');
+    const next = [holding, ...editedHoldings()];
+    if (!Number.isSafeInteger(holding.quantity * holding.unit) || !Number.isSafeInteger(total(next))) throw Error('Total too large');
+    holdings = next;
     savePortfolio(); renderEditor();
-    showHoldingGroup(invested ? 'invested' : 'owned');
+    if ($('holdingFilter')?.value !== 'all') showHoldingGroup(invested ? 'invested' : 'owned');
     searchItems('holdings');
-    status(item.name + ' added to ' + (invested ? 'Invested' : 'Owned') + ' · ' + (automatic && !trade ? 'no Wiki price in the last refresh' : 'quantity 1'));
+    status(item.name + ' added to ' + (invested ? 'Invested' : 'Owned'));
+    return true;
   } catch (e) { status(e.message); }
 }
 function moveHolding(index) {
@@ -231,18 +246,15 @@ function removeItem(index) {
     $('undoRemove').hidden = false; status(item.name + ' removed');
   } catch (e) { status(e.message); }
 }
-function sellHolding(index, quantity = null) {
+function sellHolding(index, quantity = null, input = null, channel = 'ge') {
   try {
     const copy = editedHoldings(), holding = copy[index];
     if (!holding || holding.id === 995) throw Error('Choose an item to sell');
     quantity ??= holding.quantity;
     if (!Number.isSafeInteger(quantity) || quantity <= 0 || quantity > holding.quantity) throw Error('Use a positive quantity no greater than the holding quantity');
-    const costNote = holding.cost == null ? '' : `\nCost basis: ${gp(holding.cost)} GP/item. Wiki reference profit/loss: ${gp(holding.unit - holding.cost)} GP/item.`;
-    const input = prompt(`Sold ${quantity.toLocaleString()} ${holding.name}. Enter sale price per unit in whole GP.${costNote}`, String(holding.unit));
     if (input === null) return;
-    if (!/^\d+$/.test(input.trim())) throw Error('Use nonnegative whole GP for the sale price');
-    const price = Number(input), amount = price * quantity;
-    if (!Number.isSafeInteger(price) || !Number.isSafeInteger(amount)) throw Error('Sale amount too large');
+    if (!/^\d+$/.test(String(input).trim())) throw Error('Use nonnegative whole GP for the sale price');
+    const price = Number(input), amounts = saleAmounts({ game: game.id, id: holding.id, price, quantity, channel }), amount = amounts.net;
     const costAmount = holding.cost == null ? null : holding.cost * quantity;
     if (costAmount !== null && !Number.isSafeInteger(costAmount)) throw Error('Cost amount too large');
     const partial = quantity < holding.quantity;
@@ -254,22 +266,19 @@ function sellHolding(index, quantity = null) {
       cash.quantity += amount;
     } else if (amount > 0) copy.push({ id: 995, name: 'Coins', category: ownedCategory(995, game.id), quantity: amount, unit: 1, automatic: false });
     if (!Number.isSafeInteger(total(copy))) throw Error('Total too large');
-    const sale = { saleId: crypto.randomUUID(), date: new Date().toISOString(), id: holding.id, name: holding.name, category: holding.category, quantity, price, cost: holding.cost ?? null };
+    const sale = { saleId: crypto.randomUUID(), date: new Date().toISOString(), id: holding.id, name: holding.name, category: holding.category, quantity, price, cost: holding.cost ?? null, tax: amounts.tax, channel };
     holdings = copy;
     sales.push(sale);
     removedHistory.push({ item: { ...holding, quantity }, index, isSell: true, amount, createdCash, partial, saleId: sale.saleId });
     savePortfolio(); renderEditor(); searchItems('holdings');
     $('undoRemove').hidden = false;
     const profit = costAmount === null ? '' : ` · ${gp(Math.abs(amount - costAmount))} GP ${amount >= costAmount ? 'profit' : 'loss'}`;
-    status(`${holding.name} sold for ${gp(amount)} GP${profit}`);
-  } catch (e) { status(e.message); }
+    status(`${holding.name} sold · ${amount.toLocaleString('en-US')} GP net · ${amounts.tax.toLocaleString('en-US')} GP tax${profit}`);
+    return true;
+  } catch (e) { status(e.message); return false; }
 }
 function editedFlips() {
-  return readFlips(flips.map((item, i) => {
-    const input = $('flipEditor').children[i].querySelector('input');
-    if (!input.validity.valid) throw Error('Use nonnegative whole quantities for active flips');
-    return { ...item, quantity: input.value === '' ? 0 : input.valueAsNumber };
-  }));
+  return readFlips(flips.map(item => ({ ...item })));
 }
 function saveFlips(positions) {
   if (!Number.isSafeInteger(total(holdings, positions))) throw Error('Total too large');
@@ -278,13 +287,14 @@ function saveFlips(positions) {
   save(gameKey('flips'), flips);
   snapshot(); render(); renderTrades(); renderMarketSummary();
 }
-function addFlip(item) {
+function addFlip(item, quantity = 1) {
   if (flips.some(flip => flip.id === item.id)) return;
   try {
     const positions = editedFlips();
-    positions.unshift({ id: item.id, name: item.name, quantity: 1, buy: null, target: null });
-    saveFlips(positions); renderFlips(); searchItems('flipping');
+    positions.unshift({ id: item.id, name: item.name, quantity, buy: null, target: null });
+    saveFlips(readFlips(positions)); renderFlips(); searchItems('flipping');
     status(item.name + ' added to active flips');
+    return true;
   } catch (e) { status(e.message); }
 }
 function removeFlip(index) {
@@ -332,7 +342,8 @@ function setupItemReorder(row, index, type, name) {
   function autoScroll(now) {
     scrollFrame = null;
     if (!ghost || !lastPoint) return;
-    const bounds = row.parentElement.getBoundingClientRect(), nav = document.querySelector('.mobile-nav')?.getBoundingClientRect();
+    const bounds = row.parentElement.getBoundingClientRect(), navigation = document.querySelector('.app-nav');
+    const nav = navigation && getComputedStyle(navigation).position === 'fixed' ? navigation.getBoundingClientRect() : null;
     const bottom = nav?.height ? Math.min(innerHeight, nav.top) : innerHeight;
     const { clientX: x, clientY: y } = lastPoint;
     const direction = y < 64 ? -1 : y > bottom - 64 ? 1 : 0;
@@ -429,25 +440,30 @@ function setupItemReorder(row, index, type, name) {
     if (reorderItems(type, index, to)) parent.querySelector(`[data-order-index="${to}"]`)?.focus();
   };
 }
+function quoteDetails(item) {
+  const list = document.createElement('dl'); list.className = 'quote-details';
+  for (const side of ['Instant buy', 'Instant sell']) {
+    const cell = document.createElement('div'), label = document.createElement('dt'), value = document.createElement('dd');
+    label.textContent = side; value.dataset.tradeSide = side;
+    cell.append(label, value); list.append(cell);
+  }
+  updateQuoteDetails(list, item); return list;
+}
+function updateQuoteDetails(row, item) {
+  const trades = cachedTrades(item.id, market);
+  for (const price of row.querySelectorAll('[data-trade-side]')) {
+    const trade = trades.find(trade => trade.side === price.dataset.tradeSide);
+    price.textContent = trade ? trade.unit.toLocaleString('en-US') + ' GP' + (trade.time < Date.now()/1000 - MAX_QUOTE_AGE ? ' · stale' : '') : 'Unavailable';
+    price.title = trade ? trade.unit.toLocaleString('en-US') + ' GP · ' + tradeTimeFormat.format(new Date(trade.time * 1000)) : '';
+  }
+}
 function renderFlips() {
   const box = $('flipEditor'); box.replaceChildren();
-  $('saveFlips').hidden = !flips.length;
   $('undoFlipRemove').hidden = !removedFlip;
-  if (!flips.length) {
-    const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = 'No active flips. Search above to add one.'; box.append(empty);
-  }
+  if (!flips.length) box.append(emptyMessage('No active flips. Add a flip to get started.'));
   flips.forEach((flip, index) => {
-    const row = document.createElement('div'), heading = document.createElement('div'), remove = document.createElement('button');
-    row.className = 'holding flip-row'; heading.className = 'holding-heading';
-    remove.type = 'button'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', 'Remove ' + flip.name); remove.onclick = () => removeFlip(index);
-    heading.append(itemLabel(flip), remove); row.append(heading);
-    row.insertAdjacentHTML('beforeend', `<div class="fields flip-fields">
-      <label class="flip-quantity">Quantity<input type="number" min="0" step="1" value="${flip.quantity}"></label>
-      <dl class="quote-details">
-        <div><dt class="muted">Latest instant sell</dt><dd data-trade-side="Instant sell"></dd></div>
-        <div><dt class="muted">Latest instant buy</dt><dd data-trade-side="Instant buy"></dd></div>
-      </dl>
-    </div>`);
+    const row = positionRow(flip, index, 'flip'); row.append(quoteDetails(flip));
+    const note = document.createElement('small'); note.className = 'holding-price-note'; row.append(note);
     box.append(row); setupItemReorder(row, index, 'flip', flip.name);
   });
   updateFlipPrices();
@@ -455,38 +471,28 @@ function renderFlips() {
 function updateFlipPrices() {
   const rows = $('flipEditor').children;
   flips.forEach((flip, index) => {
-    const trades = cachedTrades(flip.id, market);
-    for (const price of rows[index].querySelectorAll('[data-trade-side]')) {
-      const trade = trades.find(trade => trade.side === price.dataset.tradeSide);
-      price.textContent = trade ? trade.unit.toLocaleString('en-US') + ' GP' : 'Unavailable';
-    }
+    const valuation = flipValuation(flip), note = rows[index].querySelector('.holding-price-note');
+    rows[index].querySelector('.position-value').textContent = valuation.unit === null ? 'Unavailable' : gp(valuation.unit * flip.quantity) + ' GP';
+    note.textContent = valuationIssue(valuation); note.classList.toggle('has-issue', !!note.textContent);
+    updateQuoteDetails(rows[index], flip);
   });
 }
 function renderTrades() {
-  $('tradeStatus').textContent = market?.at ? `Last checked ${new Date(market.at).toLocaleString()}` : 'Refresh the page to check for recent trades.';
-  renderTradeGroup('flip', flips, 'No active flips. Add an item under Flipping.');
-  renderTradeGroup('holding', holdings, 'No items tracked under Holdings.');
-}
-function renderTradeGroup(group, items, empty) {
-  const box = $(group + 'TradeRows'); box.replaceChildren();
-  const names = new Map(items.map(item => [item.id, item]));
+  const box = $('recentTradeRows'); box.replaceChildren();
+  const names = new Map([...holdings, ...flips].map(item => [item.id, item]));
   const reports = recentTrades(names.keys(), market);
-  $(group + 'TradeStatus').textContent = !items.length ? empty : reports.length ? '' : 'No saved trades at 1,000 GP or more per item.';
-  $(group + 'TradeStatus').hidden = reports.length > 0;
+  $('recentTradeStatus').hidden = reports.length > 0;
+  $('recentTradeStatus').textContent = names.size ? 'No saved quotes at 1,000 GP or more per item.' : 'Add holdings or flips to see recent quotes.';
   box.hidden = !reports.length;
   for (const report of reports) {
-    const row = document.createElement('li'), date = new Date(report.time * 1000);
+    const row = document.createElement('li'), date = new Date(report.time * 1000), description = document.createElement('span'), time = document.createElement('time');
     row.className = 'trade-report';
-    row.append(itemLabel(names.get(report.id)));
-    row.insertAdjacentHTML('beforeend', `<dl class="quote-details">
-      <div><dt class="muted"></dt><dd></dd></div>
-      <div><dt class="muted">Reported time</dt><dd><time></time></dd></div>
-    </dl>`);
-    row.querySelector('dt').textContent = report.side;
-    row.querySelector('dd').textContent = report.unit.toLocaleString('en-US') + ' GP';
-    const time = row.querySelector('time');
     time.dateTime = date.toISOString(); time.textContent = tradeTimeFormat.format(date);
-    box.append(row);
+    description.append(report.side + ' · ', time);
+    const quote = document.createElement('span'), price = document.createElement('strong'), unit = document.createElement('small');
+    price.className = 'position-value'; price.textContent = report.unit.toLocaleString('en-US') + ' GP'; price.title = report.unit.toLocaleString('en-US') + ' GP per item';
+    unit.className = 'muted'; unit.textContent = 'per item'; quote.className = 'quote-amount'; quote.append(price, unit);
+    row.append(itemRow(names.get(report.id), description, quote)); box.append(row);
   }
 }
 function highlight(i) {
@@ -522,7 +528,7 @@ function interact(el, i) {
 }
 function render() {
   const values = portfolioValues(holdings, tradingCapital(flips, market), game.id), t = values.total;
-  $('totalWealth').textContent = gp(t) + ' GP';
+  $('totalWealth').textContent = (unpricedPositions() ? '≥ ' : '') + gp(t) + ' GP';
   const svg = $('pie'), legend = $('legend'), ns = 'http://www.w3.org/2000/svg';
   chartEntries = buildChartEntries(holdings, values, chartHoldingLimit, game.id);
   svg.replaceChildren(); legend.replaceChildren();
@@ -565,20 +571,23 @@ function render() {
   clearSelection();
   renderHoldingQuoteStatus();
   $('tradingCapital').textContent = gp(values.trading) + ' GP';
-  const stats = [['Total wealth', t], ['Owned items', values.owned], ['Cash & trading', values.cash + values.trading], ['Investments', values.investments]];
+  const stats = [['Owned items', values.owned], ['Cash & trading', values.cash + values.trading], ['Investments', values.investments]];
   $('metrics').innerHTML = stats.map(([name, value]) => '<div class="metric"><small>' + name + '</small><strong>' + gp(value) + '</strong><small>' + pct(value, t).toFixed(1) + '% of wealth</small></div>').join('');
   renderHistory();
 }
-function holdingQuoteIssue(holding) {
-  if (!holding.automatic) return '';
-  if (failedRefreshAt !== null) return 'refresh failed';
-  const trade = cachedTrades(holding.id, market)[0];
-  if (market?.at && !trade) return 'no Wiki quote available';
-  if (trade && trade.time < market.at / 1000 - 7 * 86400) return 'latest trade is over 7 days old';
+function valuationIssue(value) {
+  if (value.unit === null) return 'Price unavailable · excluded from total';
+  if (value.status === 'stale') return 'Stale price · using last known value';
+  if (value.status === 'saved') return 'Live quote unavailable · using saved price';
   return '';
 }
+function holdingQuoteIssue(holding) {
+  if (!holding.automatic) return '';
+  const valuation = marketValuation(cachedTrades(holding.id, market), Date.now()/1000, { unit: holding.unit, time: holding.tradeTime, method: holding.method });
+  return valuationIssue(valuation) || (failedRefreshAt !== null ? 'Refresh failed · using saved price' : '');
+}
 function editorPriceDetail(holding) {
-  const costDetail = holding.cost == null || holding.id === 995 ? '' : ` · Cost basis: ${gp(holding.cost)} GP/item · Price vs cost: ${gp(holding.unit - holding.cost)} GP/item`;
+  const costDetail = holding.cost == null || holding.id === 995 ? '' : ` · Cost basis: ${gp(holding.cost)} GP/item` + (holding.unit === null ? '' : ` · Price vs cost: ${gp(holding.unit - holding.cost)} GP/item`);
   if (!holding.automatic) return (holding.id === 995 ? '1 GP per coin' : 'Manual price') + costDetail;
   const saved = holding.unit ? 'Saved price: ' + gp(holding.unit) + ' GP' : 'No saved price';
   const issue = holdingQuoteIssue(holding);
@@ -588,8 +597,8 @@ function editorPriceDetail(holding) {
 }
 function renderHoldingQuoteStatus() {
   holdings.forEach((holding, index) => {
-    const detail = $('holdings').querySelector(`[data-holding-index="${index}"] small`);
-    if (detail) detail.textContent = editorPriceDetail(holding);
+    const detail = $('longterm').querySelector(`[data-holding-index="${index}"] .holding-price-note`);
+    if (detail) { updateQuoteDetails(detail.parentElement, holding); detail.textContent = editorPriceDetail(holding); detail.classList.toggle('has-issue', !!holdingQuoteIssue(holding)); }
   });
   for (const row of $('legend').querySelectorAll('[data-quote-holding-index]')) {
     const holding = holdings[Number(row.dataset.quoteHoldingIndex)];
@@ -600,39 +609,202 @@ function renderHoldingQuoteStatus() {
   }
 }
 function updateEditorPrice(index, previousUnit, holding) {
-  const row = $('holdings').querySelector(`[data-holding-index="${index}"]`), unit = row?.querySelector('[data-u]');
-  if (!unit || unit.valueAsNumber !== previousUnit || !row.querySelector('[data-a]')?.checked) return;
-  unit.value = holding.unit;
-  row.querySelector('small').textContent = editorPriceDetail(holding);
+  // Refresh saved read-only values without touching any dialog draft.
+  const row = $('longterm').querySelector('[data-holding-index="' + index + '"]');
+  if (row) updatePositionSummary(row, holding);
 }
 function renderEditor() {
-  const owned = $('editor'), invested = $('investedEditor');
-  owned.replaceChildren(); invested?.replaceChildren();
-  holdings.forEach((h, i) => {
-    const el = document.createElement('div'), heading = document.createElement('div'), name = itemLabel(h), remove = document.createElement('button'); el.className = 'holding'; heading.className = 'holding-heading';
-    el.dataset.holdingIndex = i;
-    const actions = document.createElement('details'), trigger = document.createElement('summary'), menu = document.createElement('div'), move = document.createElement('button'), destination = isInvested(h) ? 'Owned' : 'Invested';
-    actions.className = 'holding-actions'; actions.open = false; actions.setAttribute('name', 'holding-actions');
-    trigger.textContent = 'Actions'; trigger.setAttribute('aria-label', 'Actions for ' + h.name); menu.className = 'holding-action-menu';
-    actions.append(trigger, menu);
-    actions.onkeydown = event => { if (event.key === 'Escape') { actions.open = false; trigger.focus(); } };
-    move.type = 'button'; move.textContent = 'Move to ' + destination; move.setAttribute('aria-label', 'Move ' + h.name + ' to ' + destination); move.onclick = () => { actions.open = false; moveHolding(i); };
-    if (h.id !== 995) {
-      const sold = document.createElement('button');
-      sold.type = 'button'; sold.textContent = 'Sold'; sold.setAttribute('aria-label', 'Record sale of ' + h.name); sold.onclick = () => { actions.open = false; sellHolding(i); }; menu.append(sold);
-    }
-    remove.type = 'button'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', 'Remove ' + h.name); remove.onclick = () => { actions.open = false; removeItem(i); }; menu.append(move, remove); heading.append(name, actions); el.append(heading);
-    el.insertAdjacentHTML('beforeend', `<div class="fields"><label>Quantity<input type="number" min="0" step="1" data-q="${i}" value="${h.quantity}"></label><label>Unit GP<input type="number" min="0" step="1" data-u="${i}" value="${h.unit}" ${h.id === 995 ? 'readonly' : ''}></label></div>${h.id !== 995 ? `<label class="check"><input type="checkbox" data-a="${i}" ${h.automatic ? 'checked' : ''}>Automatic Wiki pricing</label>` : ''}`);
-    if (h.id !== 995) el.insertAdjacentHTML('beforeend', `<label>Cost per item (GP, optional)<input type="number" min="0" step="1" data-c="${i}" value="${h.cost ?? ''}"></label>`);
-    const detail = document.createElement('small'); detail.className = 'muted'; detail.textContent = editorPriceDetail(h); el.append(detail);
-    (isInvested(h) && invested ? invested : owned).append(el); setupItemReorder(el, i, 'holding', h.name);
+  const box = $('holdingsList'), filter = $('holdingFilter').value;
+  box.replaceChildren();
+  holdings.forEach((holding, index) => {
+    const group = isInvested(holding) ? 'invested' : 'owned';
+    if (filter !== 'all' && filter !== group) return;
+    const row = positionRow(holding, index, 'holding'); row.dataset.holdingIndex = index;
+    if (holding.id !== 995) row.append(quoteDetails(holding));
+    const detail = document.createElement('small'); detail.className = 'holding-price-note muted';
+    detail.textContent = editorPriceDetail(holding); detail.classList.toggle('has-issue', !!holdingQuoteIssue(holding)); row.append(detail);
+    box.append(row); setupItemReorder(row, index, 'holding', holding.name + ' · ' + (isInvested(holding) ? 'Invested' : 'Owned'));
   });
-  for (const [box, label] of [[owned, 'owned'], [invested, 'invested']]) {
-    if (box && !box.hasChildNodes()) {
-      const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = 'No ' + label + ' items. Use item search to add one.'; box.append(empty);
+  if (!box.hasChildNodes()) box.append(emptyMessage(filter === 'all' ? 'No holdings yet. Add an item to get started.' : 'No ' + filter + ' items. Add an item to get started.'));
+}
+function holdingBadge(item) {
+  const badge = document.createElement('small'); badge.className = 'holding-kind';
+  badge.dataset.group = isInvested(item) ? 'invested' : 'owned'; badge.textContent = isInvested(item) ? 'Invested' : 'Owned'; return badge;
+}
+function holdingQuantity(item) { return item.quantity.toLocaleString() + (item.unit === null ? ' · Price unavailable' : ' × ' + gp(item.unit) + ' GP'); }
+function emptyMessage(text) {
+  const p = document.createElement('p'); p.className = 'muted empty-state'; p.textContent = text; return p;
+}
+function updatePositionSummary(row, item) {
+  row.querySelector('.position-summary').replaceChildren(holdingQuantity(item), ' ', holdingBadge(item));
+  row.querySelector('.position-value').textContent = item.unit === null ? 'Unavailable' : gp(item.quantity * item.unit) + ' GP';
+}
+function itemRow(item, quantity, value, actions = null) {
+  const row = document.createElement('span'), identity = document.createElement('span'), summary = document.createElement('span'), amount = document.createElement('span');
+  row.className = 'item-row'; identity.className = 'position-identity'; summary.className = 'position-summary muted'; amount.className = 'position-amount';
+  summary.append(quantity); identity.append(itemLabel(item), summary);
+  if (typeof value === 'string') {
+    const total = document.createElement('strong'); total.className = 'position-value'; total.textContent = value; amount.append(total);
+  } else amount.append(value);
+  row.append(identity, amount, actions ?? document.createElement('span')); return row;
+}
+function overflowMenu(name, entries) {
+  const menu = document.createElement('details'), trigger = document.createElement('summary'), list = document.createElement('span');
+  menu.className = 'item-actions'; menu.setAttribute('name', 'item-actions'); trigger.className = 'overflow-trigger edit-position';
+  trigger.textContent = '⋯'; trigger.setAttribute('role', 'button'); trigger.setAttribute('aria-label', 'Actions for ' + name); list.className = 'overflow-options';
+  trigger.setAttribute('aria-expanded', 'false');
+  for (const entry of entries) {
+    const button = document.createElement('button'); button.type = 'button'; button.textContent = entry.label;
+    if (entry.ariaLabel) button.setAttribute('aria-label', entry.ariaLabel);
+    if (entry.danger) button.className = 'danger';
+    button.onclick = () => { menu.open = false; trigger.focus(); entry.run(); };
+    list.append(button);
+  }
+  menu.append(trigger, list);
+  menu.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); menu.open = false; trigger.focus(); } });
+  menu.addEventListener('toggle', () => {
+    trigger.setAttribute('aria-expanded', String(menu.open));
+    if (!menu.open) return;
+    menu.classList.remove('opens-up');
+    list.style.maxHeight = '';
+    const viewport = window.visualViewport, navigation = document.querySelector('.app-nav');
+    const navTop = navigation && getComputedStyle(navigation).position === 'fixed' ? navigation.getBoundingClientRect().top : innerHeight;
+    const bottom = Math.min(navTop, viewport ? viewport.offsetTop + viewport.height : innerHeight) - 8;
+    const bounds = list.getBoundingClientRect(), anchor = trigger.getBoundingClientRect();
+    const top = (viewport?.offsetTop ?? 0) + 8;
+    const above = Math.max(0, anchor.top - top - 4), below = Math.max(0, bottom - anchor.bottom - 4);
+    const opensUp = bounds.height > below && above > below;
+    menu.classList.toggle('opens-up', opensUp);
+    list.style.maxHeight = Math.floor(opensUp ? above : below) + 'px';
+  });
+  return menu;
+}
+function positionRow(item, index, type) {
+  const row = document.createElement('div'); row.className = 'holding position-row' + (type === 'flip' ? ' flip-row' : ''); row.dataset.positionIndex = index;
+  const entries = [{ label: 'Edit', ariaLabel: 'Edit ' + item.name, run: () => editPosition(type, index) }];
+  if (type === 'holding') {
+    if (item.id !== 995) entries.push({ label: 'Record sale', ariaLabel: 'Record sale of ' + item.name, run: () => saleDialog(index) });
+    entries.push({ label: 'Move to ' + (isInvested(item) ? 'Owned' : 'Invested'), run: () => { moveHolding(index); positionFocus(type, index, item)()?.focus(); } });
+  }
+  entries.push({ label: 'Remove', ariaLabel: 'Remove ' + item.name, danger: true, run: () => {
+    if (type === 'flip') removeFlip(index); else removeItem(index);
+    positionFocus(type, index, item)()?.focus();
+  } });
+  const quantity = type === 'flip' ? item.quantity.toLocaleString() + ' items' : holdingQuantity(item);
+  const unit = type === 'flip' ? flipValuation(item).unit : item.unit;
+  const value = unit === null ? 'Unavailable' : gp(unit * item.quantity) + ' GP';
+  row.append(itemRow(item, quantity, value, overflowMenu(item.name, entries)));
+  if (type === 'holding') row.querySelector('.position-summary').append(' ', holdingBadge(item));
+  return row;
+}
+function numberField(parent, text, value, { optional = false, readonly = false, min = 0, max } = {}) {
+  const label = document.createElement('label'), input = document.createElement('input');
+  label.textContent = text; input.type = 'number'; input.min = min; input.step = '1'; input.value = value ?? '';
+  input.required = !optional; input.readOnly = readonly; input.inputMode = 'numeric';
+  if (max != null) input.max = max;
+  label.append(input); parent.append(label); return input;
+}
+function whole(input, label, optional = false) {
+  if (optional && input.value === '') return null;
+  const value = input.valueAsNumber;
+  if (!Number.isSafeInteger(value) || value < 0) throw Error('Use nonnegative whole values for ' + label);
+  return value;
+}
+function positionFocus(type, index, item) {
+  const box = type === 'flip' ? $('flipEditor') : $('holdingsList');
+  return () => box.querySelector('[data-position-index="' + index + '"] .overflow-trigger') ?? $(type === 'flip' ? 'addFlip' : 'addHolding');
+}
+function editPosition(type, index, draft = null) {
+  const adding = draft !== null, item = draft ?? (type === 'flip' ? flips : holdings)[index];
+  const content = document.createElement('div'), fields = document.createElement('div'); fields.className = 'fields';
+  const quantity = numberField(fields, 'Quantity', item.quantity);
+  let unit, cost, automatic;
+  if (type === 'holding') {
+    unit = numberField(fields, 'Unit price (GP)', item.unit, { readonly: item.id === 995 || item.automatic });
+    if (item.id !== 995) {
+      const label = document.createElement('label'); label.className = 'check'; automatic = document.createElement('input');
+      automatic.type = 'checkbox'; automatic.checked = !!item.automatic; label.append(automatic, 'Automatic Wiki pricing');
+      content.append(label);
+      automatic.onchange = () => { unit.readOnly = automatic.checked; if (automatic.checked) unit.value = createHolding(item, isInvested(item)).unit ?? ''; };
+      cost = numberField(fields, 'Cost per item (GP, optional)', item.cost, { optional: true });
     }
   }
+  content.prepend(fields);
+  content.append(emptyMessage(type === 'holding' ? editorPriceDetail(item) : 'Trading capital uses the latest buy/sell midpoint, or single available quote, × quantity.'));
+  const actions = document.createElement('div'); actions.className = 'editor-actions';
+  const action = (text, handler, danger = false) => {
+    const button = document.createElement('button'); button.type = 'button'; button.textContent = text;
+    if (danger) button.className = 'danger'; button.onclick = handler; actions.append(button);
+  };
+  if (adding) action('Back to search', () => searchDialog(type === 'flip' ? 'flipping' : 'holdings'));
+  content.append(actions);
+  openDialog({ title: (adding ? 'Add ' : 'Edit ') + item.name, content,
+    submitLabel: adding ? (type === 'flip' ? 'Add flip' : 'Add item') : 'Save changes',
+    returnFocus: adding ? $(type === 'flip' ? 'addFlip' : 'addHolding') : positionFocus(type, index, item), onSubmit() {
+    const count = whole(quantity, 'quantity');
+    if (type === 'flip') {
+      if (adding) { if (!addFlip(item, count)) throw Error($('status').textContent); }
+      else { const next = editedFlips(); next[index].quantity = count; saveFlips(readFlips(next)); renderFlips(); }
+    } else {
+      const next = editedHoldings(), quoted = automatic?.checked ? createHolding(item, isInvested(item)) : null;
+      const price = quoted ? quoted.unit : whole(unit, 'unit price');
+      const basis = cost ? whole(cost, 'cost', true) : item.cost ?? null;
+      if (adding) {
+        if (!addItem(item, isInvested(item), basis, { quantity: count, unit: price, automatic: !!automatic?.checked })) throw Error($('status').textContent);
+        return;
+      }
+      next[index] = { ...next[index], quantity: count, unit: price, automatic: !!automatic?.checked, cost: basis };
+      if (quoted) { next[index].tradeTime = quoted.tradeTime; next[index].method = quoted.method; }
+      if (!Number.isSafeInteger(count * price) || !Number.isSafeInteger(total(next))) throw Error('Total too large');
+      holdings = next; savePortfolio(); renderEditor();
+    }
+    if (!adding) status(item.name + ' saved locally');
+  } });
 }
+function throwDialogError(message) {
+  const error = document.querySelector('.app-dialog .dialog-error'); error.textContent = message; error.hidden = false;
+}
+function saleDialog(index) {
+  const holding = holdings[index], content = document.createElement('div');
+  const quantity = numberField(content, 'Quantity sold', holding.quantity, { min: 1, max: holding.quantity });
+  const price = numberField(content, 'Sale price per item (GP)', holding.unit);
+  const directLabel = document.createElement('label'), direct = document.createElement('input');
+  directLabel.className = 'check'; direct.type = 'checkbox'; directLabel.append(direct, 'Direct player trade (tax-free)'); content.append(directLabel);
+  const preview = document.createElement('dl'); preview.className = 'sales-values sale-preview'; preview.setAttribute('aria-live', 'polite');
+  preview.innerHTML = '<div><dt class="muted">Gross proceeds</dt><dd data-sale-gross></dd></div><div><dt class="muted">GE tax</dt><dd data-sale-tax></dd></div><div><dt class="muted">Net proceeds</dt><dd data-sale-net></dd></div>';
+  content.append(preview);
+  const updatePreview = () => {
+    let amounts;
+    try {
+      if (!quantity.validity.valid || !price.validity.valid) throw Error('Invalid sale');
+      amounts = saleAmounts({ game: game.id, id: holding.id, price: whole(price, 'sale price'), quantity: whole(quantity, 'quantity sold'), channel: direct.checked ? 'direct' : 'ge' });
+    } catch { amounts = null; }
+    for (const key of ['gross', 'tax', 'net']) preview.querySelector('[data-sale-' + key + ']').textContent = amounts ? amounts[key].toLocaleString('en-US') + ' GP' : '—';
+  };
+  quantity.oninput = price.oninput = direct.onchange = updatePreview; updatePreview();
+  content.append(emptyMessage(holding.cost == null ? 'Cost basis unknown. Proceeds are added to Owned Coins.' : 'Cost: ' + gp(holding.cost) + ' GP/item. Proceeds are added to Owned Coins.'));
+  openDialog({ title: 'Sell ' + holding.name, content, submitLabel: 'Record sale', returnFocus: positionFocus('holding', index, holding), onSubmit() {
+    const count = whole(quantity, 'quantity sold'); whole(price, 'sale price');
+    if (!sellHolding(index, count, price.value, direct.checked ? 'direct' : 'ge')) throw Error($('status').textContent);
+  } });
+}
+function searchDialog(view) {
+  const content = document.createElement('div'), form = document.createElement('form');
+  form.innerHTML = '<label for="itemSearch">Search RuneScape items</label><div class="search-fields"><input id="itemSearch" type="search" placeholder="Item name or ID" autocomplete="off"><button type="submit">Search</button></div>';
+  if (view === 'holdings') {
+    form.insertAdjacentHTML('beforeend', '<label for="holdingDestination">Add to</label><select id="holdingDestination"><option value="invested">Invested</option><option value="owned">Owned</option></select>');
+    form.querySelector('select').value = addToInvestments() ? 'invested' : 'owned';
+    form.querySelector('select').onchange = () => searchItems(view);
+  }
+  const input = form.querySelector('input'); input.dataset.view = view;
+  input.oninput = () => searchItems(view); form.onsubmit = event => { event.preventDefault(); searchItems(view); };
+  const message = emptyMessage('Search the Wiki catalog by name or ID.'); message.id = 'searchStatus'; message.setAttribute('role', 'status');
+  const results = document.createElement('div'); results.id = 'searchResults'; content.append(form, message, results);
+  openDialog({ title: view === 'flipping' ? 'Add active flip' : 'Add tracked item', content,
+    returnFocus: $(view === 'flipping' ? 'addFlip' : 'addHolding') });
+}
+$('addHolding').onclick = () => searchDialog('holdings');
+$('addFlip').onclick = () => searchDialog('flipping');
 function renderSales() {
   const rows = $('salesRows'), summary = $('salesSummary');
   const from = $('salesFrom').value, to = $('salesTo').value, invalidRange = from && to && from > to;
@@ -643,7 +815,7 @@ function renderSales() {
   $('salesDateLabel').textContent = invalidRange ? 'Check dates'
     : from && to ? (from === to ? dateLabel(from) : `${dateLabel(from)} \u2013 ${dateLabel(to)}`)
     : from ? 'From ' + dateLabel(from) : to ? 'Through ' + dateLabel(to) : 'All time';
-  if (invalidRange) $('salesDateFilter').open = true;
+  if (from || to) { $('salesRange').value = 'custom'; $('salesDateFilter').hidden = false; }
   const rangeStatus = $('salesRangeStatus');
   rangeStatus.hidden = !invalidRange;
   rangeStatus.textContent = invalidRange ? 'Choose an end date on or after the start date.' : '';
@@ -655,7 +827,7 @@ function renderSales() {
   rows.replaceChildren(); summary.replaceChildren();
   rows.hidden = summary.hidden = visible.length === 0;
   $('salesEmpty').hidden = !!invalidRange || visible.length > 0;
-  $('salesEmpty').textContent = sales.length ? 'No sales in this date range.' : 'No sales recorded yet. Use Sold on a holding to record a sale.';
+  $('salesEmpty').textContent = sales.length ? 'No sales in this date range.' : 'No sales yet. Use a holding’s actions to record a sale.';
   const money = value => value === null ? 'Unknown' : gp(value) + ' GP';
   const profit = value => value > 0 ? '+' + money(value) : money(value);
   const roi = (value, unknown = false) => value === null ? (unknown ? 'Unknown' : 'N/A') : value.toFixed(1) + '%';
@@ -672,14 +844,11 @@ function renderSales() {
   const totals = salesSummary(visible);
   details(summary, [['Realized profit / loss', profit(totals.profit), totals.profit], ['Overall ROI', roi(totals.roi, totals.profit === null), totals.roi], ['Total received', money(totals.proceeds)], ['Sales', visible.length.toLocaleString()]], 'sales-totals');
   for (const sale of visible.sort((a, b) => Date.parse(b.date) - Date.parse(a.date))) {
-    const row = document.createElement('li'), heading = document.createElement('div'), time = document.createElement('time'), note = document.createElement('span');
-    row.className = 'sales-row'; heading.className = 'sales-heading';
+    const row = document.createElement('li'), disclosure = document.createElement('details'), heading = document.createElement('summary'), identity = document.createElement('span'), time = document.createElement('time'), note = document.createElement('span');
+    row.className = 'sales-row'; disclosure.className = 'sale-details';
     time.dateTime = sale.date; time.textContent = new Date(sale.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); time.title = new Date(sale.date).toLocaleString();
-    note.className = 'muted'; note.textContent = `${sale.quantity.toLocaleString()} \u00d7 ${gp(sale.price)} GP/item \u00b7 ${isInvested(sale) ? 'Invested' : 'Owned'}`;
-    const actions = document.createElement('div'), remove = document.createElement('button');
-    actions.className = 'sales-row-actions'; remove.type = 'button'; remove.textContent = 'Delete';
-    remove.setAttribute('aria-label', 'Delete sale of ' + sale.name + ' on ' + time.textContent);
-    remove.onclick = () => {
+    note.className = 'muted'; note.textContent = `${sale.quantity.toLocaleString()} \u00d7 ${gp(sale.price)} GP/item \u00b7 ${isInvested(sale) ? 'Invested' : 'Owned'}` + (sale.channel ? ' · ' + (sale.channel === 'direct' ? 'Direct trade' : 'Grand Exchange') : '');
+    const deleteSale = () => {
       if (!confirm(`Delete this sale of ${sale.name} from sales history? This cannot be undone. Holdings and Coins will stay unchanged.`)) return;
       try {
         const remaining = sales.filter(entry => entry.saleId !== sale.saleId);
@@ -687,9 +856,20 @@ function renderSales() {
         queueBackup(); renderSales(); status('Sale deleted from history');
       } catch (error) { status('Could not delete sale: ' + error.message); }
     };
-    actions.append(time, remove); heading.append(itemLabel(sale), actions); row.append(heading, note);
     const values = saleValues(sale);
-    details(row, [['Sale total', money(values.proceeds)], ['Total cost', money(values.cost)], ['Profit / loss', profit(values.profit), values.profit], ['ROI', roi(values.roi, values.cost === null), values.roi]]);
+    const result = document.createElement('span'), proceeds = document.createElement('strong'), outcome = document.createElement('small');
+    result.className = 'sales-result'; proceeds.textContent = money(values.proceeds); outcome.textContent = profit(values.profit) + (values.profit === null ? ' profit' : ' P/L');
+    if (values.profit !== null) outcome.dataset.result = values.profit > 0 ? 'gain' : values.profit < 0 ? 'loss' : 'neutral';
+    proceeds.className = 'position-value';
+    identity.append(sale.quantity.toLocaleString() + ' sold · ', time); result.append(proceeds, outcome);
+    heading.append(itemRow(sale, identity, result)); disclosure.append(heading, note);
+    const proceedsDetails = Object.hasOwn(sale, 'tax') ? [['Gross proceeds', money(sale.price * sale.quantity)], ['GE tax', money(sale.tax)], ['Net proceeds', money(values.proceeds)]] : [['Sale total', money(values.proceeds)]];
+    details(disclosure, [...proceedsDetails, ['Total cost', money(values.cost)], ['Profit / loss', profit(values.profit), values.profit], ['ROI', roi(values.roi, values.cost === null), values.roi]]);
+    const actions = overflowMenu(sale.name, [
+      { label: 'View details', run: () => { disclosure.open = true; heading.focus(); } },
+      { label: 'Delete sale', ariaLabel: 'Delete sale of ' + sale.name + ' on ' + time.textContent, danger: true, run: deleteSale }
+    ]);
+    row.append(disclosure, actions);
     rows.append(row);
   }
 }
@@ -698,9 +878,60 @@ $('salesFrom').oninput = $('salesTo').oninput = renderSales;
 $('salesFrom').onclick = $('salesTo').onclick = event => {
   try { event.currentTarget.showPicker?.(); } catch { /* Native focus still opens the picker where showPicker is unsupported. */ }
 };
-$('clearSalesFilter').onclick = () => { $('salesFrom').value = $('salesTo').value = ''; renderSales(); };
-function renderHistory() { renderSales(); const s = $('historyChart'), ns = 'http://www.w3.org/2000/svg'; s.replaceChildren(); const rows = $('historyRows'); rows.replaceChildren(); if (!history.length) return; const vs = history.map(x => x.value), min = Math.min(...vs), max = Math.max(...vs), span = max - min || Math.max(max * .01, 1), coords = vs.map((v, i) => [history.length === 1 ? 160 : 16 + i / (history.length - 1) * 288, 140 - (v - min) / span * 120]); const p = document.createElementNS(ns, 'polyline'); p.setAttribute('points', coords.map(x => x.join(',')).join(' ')); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#16803d'); p.setAttribute('stroke-width', '3'); s.append(p); const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', coords.at(-1)[0]); c.setAttribute('cy', coords.at(-1)[1]); c.setAttribute('r', 4); c.setAttribute('fill', '#16803d'); s.append(c); history.slice(-10).reverse().forEach(h => { const row = document.createElement('div'); row.className = 'hist'; const d = document.createElement('span'), v = document.createElement('strong'); d.textContent = h.date; v.textContent = gp(h.value) + ' GP'; row.append(d, v); rows.append(row); }); }
-$('saveHoldings').onclick = () => { try { holdings = editedHoldings(); savePortfolio(); status('Holdings saved locally. Automatic prices update on refresh.') } catch (e) { status(e.message) } };
+$('clearSalesFilter').onclick = () => {
+  $('salesFrom').value = $('salesTo').value = ''; $('salesRange').value = 'all'; $('salesDateFilter').hidden = true; renderSales();
+};
+$('salesRange').onchange = () => {
+  if ($('salesRange').value === 'all') $('clearSalesFilter').onclick();
+  else { $('salesDateFilter').hidden = false; $('salesFrom').focus(); }
+};
+function renderHistory() {
+  renderSales();
+  const svg = $('historyChart'), rows = $('historyRows'), ns = 'http://www.w3.org/2000/svg';
+  svg.replaceChildren(); rows.replaceChildren();
+  const summary = $('historySummary'), empty = $('historyEmpty');
+  $('historyTotal').textContent = (unpricedPositions() ? '≥ ' : '') + gp(total()) + ' GP';
+  summary.removeAttribute('data-result');
+  if (history.length < 2) {
+    summary.textContent = history.length ? 'First snapshot · ' + history[0].date : 'No snapshots yet';
+    empty.textContent = 'More snapshots are needed to show your wealth trend. Open the tracker on another day to build your history.';
+    empty.hidden = false; svg.setAttribute('hidden', ''); rows.parentElement.hidden = true; return;
+  }
+  empty.hidden = true;
+  svg.removeAttribute('hidden'); rows.parentElement.hidden = false;
+  const first = history[0], last = history.at(-1), change = last.value - first.value;
+  const percent = first.value ? ' (' + (change > 0 ? '+' : '') + (change / first.value * 100).toFixed(1) + '%)' : '';
+  summary.textContent = (change > 0 ? '+' : '') + gp(change) + ' GP' + percent + ' since ' + first.date;
+  summary.dataset.result = change > 0 ? 'gain' : change < 0 ? 'loss' : 'neutral';
+  if (unpricedPositions()) { summary.textContent = 'Valuation incomplete · trend shows complete recorded snapshots'; summary.dataset.result = 'neutral'; }
+  const values = history.map(entry => entry.value), min = Math.min(...values), max = Math.max(...values);
+  const span = max - min || Math.max(max * .01, 1);
+  const points = values.map((value, index) => [history.length === 1 ? 340 : 76 + index / (history.length - 1) * 540, 196 - (value - min) / span * 164]);
+  function shape(tag, attrs, text) {
+    const node = document.createElementNS(ns, tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    if (text != null) node.textContent = text;
+    svg.append(node); return node;
+  }
+  shape('title', {}, 'Daily wealth from ' + first.date + ' to ' + last.date);
+  shape('desc', {}, summary.textContent + '. Range: ' + gp(min) + ' to ' + gp(max) + ' GP. Exact recent values are listed under Recent snapshots.');
+  for (const [y, value] of [[32, max], [114, min + (max - min) / 2], [196, min]]) {
+    shape('line', { x1: 76, x2: 616, y1: y, y2: y, class: 'chart-grid' });
+    shape('text', { x: 64, y: y + 4, 'text-anchor': 'end' }, gp(value));
+  }
+  if (history.length > 1) {
+    shape('polygon', { points: [[76,196], ...points, [616,196]].map(point => point.join(',')).join(' '), fill: 'currentColor', opacity: '.08' });
+    shape('polyline', { points: points.map(point => point.join(',')).join(' '), fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' });
+  }
+  shape('circle', { cx: points.at(-1)[0], cy: points.at(-1)[1], r: 4, fill: 'currentColor' });
+  shape('text', { x: 76, y: 228 }, first.date);
+  if (history.length > 1) shape('text', { x: 616, y: 228, 'text-anchor': 'end' }, last.date);
+  history.slice(-10).reverse().forEach(entry => {
+    const row = document.createElement('div'), date = document.createElement('span'), value = document.createElement('strong');
+    row.className = 'hist'; date.textContent = entry.date; value.textContent = entry.value.toLocaleString('en-US') + ' GP';
+    row.append(date, value); rows.append(row);
+  });
+}
 const currentPortfolio = () => ({ holdings, flips, balances, legacyInvestmentGP, history, sales, prefs });
 const savedPortfolios = () => ({ rs3: savedPortfolio('rs3'), osrs: savedPortfolio('osrs') });
 function backupFile(portfolios = { ...savedPortfolios(), [game.id]: currentPortfolio() }) {
@@ -866,13 +1097,7 @@ $('clearPortfolio').onclick = () => {
     : $('stopAutoBackup').hidden ? '' : ' The test backup may also be updated.';
   if ((!usingExample || !$('stopAutoBackup').hidden) && !confirm('Clear all holdings, active flips, balances, sales, and wealth history?' + backupWarning)) return;
   replacePortfolio(validatePortfolio({ holdings: [] }, game.id));
-  saveReplacement('Portfolio cleared · add items under Holdings or Flipping');
-};
-$('itemSearch').oninput = () => searchItems('holdings'); $('itemSearchForm').onsubmit = e => { e.preventDefault(); searchItems('holdings'); };
-$('holdingDestination')?.addEventListener('change', () => { showHoldingGroup($('holdingDestination').value); searchItems('holdings'); });
-$('flipSearch').oninput = () => searchItems('flipping'); $('flipSearchForm').onsubmit = e => { e.preventDefault(); searchItems('flipping'); };
-$('saveFlips').onclick = () => {
-  try { saveFlips(editedFlips()); status('Active flips saved locally'); } catch (e) { status(e.message); }
+  saveReplacement('Portfolio cleared · add items under Long-term Holdings or Active Flips');
 };
 $('undoFlipRemove').onclick = () => {
   if (!removedFlip) return;
@@ -911,40 +1136,24 @@ $('undoRemove').onclick = () => {
   } catch (e) { status(e.message); }
 };
 const tabs = document.querySelectorAll('#app button[data-page]');
-const pages = [...document.querySelectorAll('#app .page')];
-const holdingGroupButtons = document.querySelectorAll('[data-holding-group]');
-function showHoldingGroup(group) {
-  $('investedHoldings').hidden = group !== 'invested';
-  $('ownedHoldings').hidden = group !== 'owned';
-  $('holdingDestination').value = group;
-  for (const button of holdingGroupButtons) {
-    const active = button.dataset.holdingGroup === group;
-    button.classList.toggle('selected', active);
-    button.setAttribute('aria-pressed', String(active));
-  }
-  sessionStorage.setItem('rs3-holdings-group', group);
-}
-showHoldingGroup(sessionStorage.getItem('rs3-holdings-group') === 'owned' ? 'owned' : 'invested');
-holdingGroupButtons.forEach(button => button.onclick = () => { showHoldingGroup(button.dataset.holdingGroup); searchItems('holdings'); });
-const tradeGroupButtons = document.querySelectorAll('[data-trade-group]');
-function showTradeGroup(group) {
-  $('flipTrades').hidden = group !== 'flip';
-  $('holdingTrades').hidden = group !== 'holding';
-  for (const button of tradeGroupButtons) {
-    const active = button.dataset.tradeGroup === group;
-    button.classList.toggle('selected', active);
-    button.setAttribute('aria-pressed', String(active));
-  }
-}
-showTradeGroup(sessionStorage.getItem('rs3-trade-group') === 'holding' ? 'holding' : 'flip');
-tradeGroupButtons.forEach(button => button.onclick = () => {
-  showTradeGroup(button.dataset.tradeGroup);
-  sessionStorage.setItem('rs3-trade-group', button.dataset.tradeGroup);
+document.addEventListener('click', event => {
+  document.querySelectorAll('.item-actions[open]').forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
 });
-const isTradingPage = page => page === 'flipping' || page === 'trades';
+const pages = [...document.querySelectorAll('#app .page')];
+function showHoldingGroup(group) {
+  const value = ['owned', 'invested'].includes(group) ? group : 'all';
+  $('holdingFilter').value = value;
+  sessionStorage.setItem('rs3-holdings-filter', value);
+  if (value !== 'all') sessionStorage.setItem('rs3-holdings-group', value);
+  if (!$('app').hidden) renderEditor();
+}
+showHoldingGroup(sessionStorage.getItem('rs3-holdings-filter') ?? 'all');
+$('holdingFilter').onchange = () => showHoldingGroup($('holdingFilter').value);
+const isTradingPage = page => ['flipping', 'longterm', 'trades'].includes(page);
 function showPage(page) {
   const trading = isTradingPage(page);
   $('trading').hidden = !trading;
+  document.querySelectorAll('.item-actions[open]').forEach(menu => { menu.open = false; });
   for (const button of tabs) {
     const active = button.dataset.page === page || (trading && button.dataset.page === 'trading');
     button.classList.toggle('selected', active);
@@ -955,13 +1164,16 @@ function showPage(page) {
   pages.forEach(section => section.hidden = section.id !== page);
 }
 const previousPage = sessionStorage.getItem('rs3-current-page');
-const savedPage = previousPage === 'alerts' ? 'settings' : previousPage;
-showPage(pages.some(section => section.id === savedPage) ? savedPage : 'dashboard');
+const savedPage = previousPage === 'alerts' ? 'settings' : previousPage === 'holdings' ? 'longterm' : previousPage === 'trades' && sessionStorage.getItem('rs3-trade-group') === 'holding' ? 'longterm' : previousPage;
+sessionStorage.removeItem('rs3-trade-group');
+const initialPage = pages.some(section => section.id === savedPage) ? savedPage : 'dashboard';
+showPage(initialPage);
+sessionStorage.setItem('rs3-current-page', initialPage);
 tabs.forEach(tab => tab.onclick = () => {
   const page = tab.dataset.page === 'trading' ? 'trades' : tab.dataset.page;
   showPage(page);
   sessionStorage.setItem('rs3-current-page', page);
-  if (page === 'holdings') renderEditor();
+  if (page === 'longterm') renderEditor();
   window.scrollTo(0, 0);
 });
 let pullStart = null, pullDistance = 0;
@@ -969,11 +1181,13 @@ const pullRefresh = $('pullRefresh');
 function settlePull() { document.documentElement.classList.remove('pulling'); document.documentElement.style.removeProperty('--pull-offset'); }
 function cancelPull() { pullStart = null; pullDistance = 0; pullRefresh.hidden = true; settlePull(); }
 document.addEventListener('touchstart', event => {
+  if (document.documentElement.classList.contains('dialog-open')) { cancelPull(); return; }
   if (event.touches.length !== 1) { cancelPull(); return; }
   if (busy || scrollY > 0 || !matchMedia('(pointer:coarse)').matches || event.target.closest('.holding,input,textarea,select,[contenteditable="true"]')) return;
   pullStart = { x: event.touches[0].clientX, y: event.touches[0].clientY }; pullDistance = 0;
 }, { passive: true });
 document.addEventListener('touchmove', event => {
+  if (document.documentElement.classList.contains('dialog-open')) { cancelPull(); return; }
   if (!pullStart) return;
   if (event.touches.length !== 1 || scrollY > 0 || !event.cancelable) { cancelPull(); return; }
   const dx = Math.abs(event.touches[0].clientX - pullStart.x), dy = event.touches[0].clientY - pullStart.y;
@@ -987,6 +1201,7 @@ document.addEventListener('touchmove', event => {
   pullRefresh.textContent = dy >= 72 ? 'Release to refresh' : 'Pull down to refresh'; pullRefresh.hidden = false;
 }, { passive: false });
 document.addEventListener('touchend', () => {
+  if (document.documentElement.classList.contains('dialog-open')) { cancelPull(); return; }
   const refreshNow = pullStart && pullDistance >= 72;
   pullStart = null; pullDistance = 0;
   settlePull();

@@ -1,0 +1,275 @@
+import { test, expect, openHoldings } from './fixtures.js';
+
+const nav = page => page.getByRole('navigation', { name: 'Views' });
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('rs3-holdings')) return;
+    const today = new Date(), day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
+    localStorage.setItem('rs3-holdings', JSON.stringify([{ id: 1044, name: 'Test hat', category: 4, quantity: 3, unit: 100, cost: 80, automatic: false }]));
+    localStorage.setItem('rs3-flips', JSON.stringify([{ id: 1050, name: 'Santa hat', quantity: 2, buy: null, target: null }]));
+    localStorage.setItem('rs3-history', JSON.stringify([{ date: day, value: 300 }]));
+    localStorage.setItem('rs3-sales', JSON.stringify([{ saleId: 'sale-now', date: today.toISOString(), id: 1044, name: 'Test hat', category: 4, quantity: 1, price: 120, cost: 80 }]));
+  });
+  await page.route('https://**/*', route => {
+    if (route.request().url().includes('/latest')) {
+      const time = Math.floor(Date.now() / 1000);
+      return route.fulfill({ json: { data: { 1044: { high: 1400, highTime: time, low: 1200, lowTime: time - 60 }, 1050: { high: 2000, highTime: time - 30, low: 1800, lowTime: time - 90 } } } });
+    }
+    return route.abort();
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
+});
+
+test('one holdings list shows ownership indicators and filters without changing portfolio data', async ({ page }) => {
+  await page.evaluate(() => {
+    const items = JSON.parse(localStorage.getItem('rs3-holdings'));
+    items.push({ ...items[0], id: 1057, name: 'Owned hat', category: 0, quantity: 2 });
+    localStorage.setItem('rs3-holdings', JSON.stringify(items));
+  });
+  await page.reload(); await openHoldings(page);
+  const filter = page.getByRole('combobox', { name: 'Filter holdings', exact: true });
+  await expect(filter).toHaveValue('all');
+  await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
+  await expect(page.locator('#holdingsList .holding-kind')).toHaveText(['Invested', 'Owned']);
+  const before = await page.evaluate(() => localStorage.getItem('rs3-holdings'));
+  await filter.selectOption('owned');
+  await expect(page.locator('#holdingsList .holding')).toHaveCount(1);
+  await expect(page.locator('#holdingsList')).toContainText('Owned hat');
+  await filter.selectOption('invested');
+  await expect(page.locator('#holdingsList .holding')).toHaveCount(1);
+  await expect(page.locator('#holdingsList')).toContainText('Test hat');
+  await filter.selectOption('all');
+  await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
+  expect(await page.evaluate(() => localStorage.getItem('rs3-holdings'))).toBe(before);
+});
+
+test('desktop trading capital keeps the amount beside its label', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  const label = await page.locator('.trading-capital > span').boundingBox();
+  const value = await page.locator('#tradingCapital').boundingBox();
+  expect(value.x - label.x - label.width).toBeLessThanOrEqual(16);
+});
+
+test('reordering a filtered list preserves each holding and its ownership type', async ({ page }) => {
+  await page.evaluate(() => {
+    const item = JSON.parse(localStorage.getItem('rs3-holdings'))[0];
+    localStorage.setItem('rs3-holdings', JSON.stringify([item, { ...item, id: 1058, name: 'Owned hat', category: 0, quantity: 7 }, { ...item, id: 1057, name: 'Other investment', quantity: 9 }]));
+  });
+  await page.reload(); await openHoldings(page);
+  await page.getByRole('combobox', { name: 'Filter holdings', exact: true }).selectOption('invested');
+  await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
+  await page.locator('#holdingsList .holding').first().focus();
+  await page.keyboard.press('ArrowDown');
+  const items = await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings')));
+  expect(items.map(item => item.id)).toEqual([1058, 1057, 1044]);
+  expect(items.map(item => [item.quantity, item.category])).toEqual([[7, 0], [9, 4], [3, 4]]);
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Filter holdings', exact: true })).toHaveValue('invested');
+  await expect(page.locator('#holdingsList .item-label')).toHaveText(['Other investment', 'Test hat']);
+});
+
+test('desktop buy and sell quotes stay together in compact aligned columns', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  await page.getByRole('button', { name: 'Active Flips', exact: true }).click();
+  const quotes = page.locator('#flipEditor .quote-details').first();
+  const buy = await quotes.locator('dt').nth(0).boundingBox(), sell = await quotes.locator('dt').nth(1).boundingBox();
+  expect(sell.x - buy.x).toBeLessThanOrEqual(180);
+  expect(sell.y).toBe(buy.y);
+  const value = await quotes.locator('dd').nth(1).boundingBox();
+  expect(value.x).toBe(sell.x);
+});
+
+test('instant buy and sell prices retain exact comma-separated GP values', async ({ page }) => {
+  const time = Math.floor(Date.now() / 1000);
+  await page.route('https://prices.runescape.wiki/**/latest', route => route.fulfill({ json: { data: { 1050: { high: 12345678, highTime: time, low: 12000123, lowTime: time - 60 } } } }));
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  await expect(page.locator('#recentTradeRows')).toContainText('12,345,678 GP');
+  await page.getByRole('button', { name: 'Active Flips', exact: true }).click();
+  await expect(page.locator('#flipEditor [data-trade-side="Instant buy"]')).toHaveText('12,345,678 GP');
+  await expect(page.locator('#flipEditor [data-trade-side="Instant sell"]')).toHaveText('12,000,123 GP');
+});
+
+test('Trading has three flat views, one capital total and one price footer', async ({ page }) => {
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  const views = page.getByRole('group', { name: 'Trading view', exact: true });
+  await expect(nav(page).getByRole('button', { name: 'Holdings', exact: true })).toHaveCount(0);
+  await expect(page.locator('#holdings, #longtermRows')).toHaveCount(0);
+  await expect(views.getByRole('button')).toHaveText(['Market Activity', 'Active Flips', 'Long-term Holdings']);
+  await expect(views.getByRole('button', { name: 'Market Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#tradingCapital')).toHaveText('3,800 GP');
+  await views.getByRole('button', { name: 'Active Flips', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Add flip', exact: true })).toBeVisible();
+  await expect(page.locator('#flipEditor .quote-details')).toContainText('Instant buy');
+  await expect(page.locator('#flipEditor .quote-details')).toContainText('Instant sell');
+  await views.getByRole('button', { name: 'Long-term Holdings', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Add flip', exact: true })).toBeHidden();
+  await expect(page.locator('#holdingsList')).toContainText('Test hat');
+  await openHoldings(page);
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  await expect(views.getByRole('button', { name: 'Market Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await views.getByRole('button', { name: 'Market Activity', exact: true }).click();
+  await expect(page.locator('#recentTradeRows .trade-report')).toHaveCount(4);
+  await expect(page.locator('#recentTradeRows .trade-report').first()).toContainText('Test hat');
+  await expect(page.locator('#recentTradeRows .trade-report').nth(1)).toContainText('Santa hat');
+  await expect(page.locator('[data-trade-group]')).toHaveCount(0);
+  await expect(page.locator('#priceFooter #lastMarketCheck')).toBeVisible();
+  await expect(page.locator('#priceFooter #wikiSource')).toHaveCount(1);
+  await page.reload();
+  await expect(views.getByRole('button', { name: 'Market Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('holding rows use neutral linked names and an accessible overflow menu', async ({ page }) => {
+  await openHoldings(page);
+  const row = page.locator('#holdingsList .holding').first();
+  const name = row.getByRole('link', { name: 'Test hat', exact: true });
+  expect(await name.evaluate(element => getComputedStyle(element).color === getComputedStyle(document.body).color)).toBe(true);
+  await expect(name).toHaveCSS('text-decoration-line', 'none');
+  await expect(row.locator('.position-value')).toHaveText('300 GP');
+  await expect(row.getByRole('button', { name: 'Edit Test hat', exact: true })).toBeHidden();
+  const actions = row.getByRole('button', { name: 'Actions for Test hat', exact: true });
+  await actions.click();
+  await expect(actions).toHaveAttribute('aria-expanded', 'true');
+  await row.getByRole('button', { name: 'Edit Test hat', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Edit Test hat');
+  await page.keyboard.press('Escape');
+  await expect(actions).toBeFocused();
+});
+
+test('a migrated legacy Trading selection cannot override later Market Activity selections', async ({ page }) => {
+  await page.evaluate(() => { sessionStorage.setItem('rs3-current-page', 'trades'); sessionStorage.setItem('rs3-trade-group', 'holding'); });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Long-term Holdings', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Market Activity', exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Market Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a saved Holdings page opens the consolidated Long-term Holdings view', async ({ page }) => {
+  await page.evaluate(() => sessionStorage.setItem('rs3-current-page', 'holdings'));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Long-term Holdings', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Add item', exact: true })).toBeVisible();
+  await expect(nav(page).getByRole('button', { name: 'Trading', exact: true })).toHaveAttribute('aria-current', 'page');
+});
+
+test('Long-term Holdings edits the correct Owned or Invested position when IDs match', async ({ page }) => {
+  await page.evaluate(() => {
+    const items = JSON.parse(localStorage.getItem('rs3-holdings'));
+    items.push({ ...items[0], category: 0, quantity: 1 });
+    localStorage.setItem('rs3-holdings', JSON.stringify(items));
+  });
+  await page.reload();
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  await page.getByRole('button', { name: 'Long-term Holdings', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Filter holdings', exact: true }).selectOption('owned');
+  const row = page.locator('#holdingsList .holding').first();
+  await row.getByRole('button', { name: 'Actions for Test hat', exact: true }).click();
+  await row.getByRole('button', { name: 'Edit Test hat', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Quantity', { exact: true }).fill('5');
+  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings')).map(item => item.quantity))).toEqual([3, 5]);
+  await expect(row.getByRole('button', { name: 'Actions for Test hat', exact: true })).toBeFocused();
+});
+
+test('removing the final long-term holding returns focus to a visible control', async ({ page }) => {
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  const tab = page.getByRole('button', { name: 'Long-term Holdings', exact: true });
+  await tab.click();
+  const row = page.locator('#holdingsList .holding');
+  await row.getByRole('button', { name: 'Actions for Test hat', exact: true }).click();
+  await row.getByRole('button', { name: 'Remove Test hat', exact: true }).click();
+  await expect(page.locator('#holdingsList')).toContainText('No holdings yet');
+  await expect(page.getByRole('button', { name: 'Add item', exact: true })).toBeFocused();
+});
+
+test('overflow options near the bottom stay above fixed navigation and dismiss with Escape', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => {
+    const item = JSON.parse(localStorage.getItem('rs3-holdings'))[0];
+    localStorage.setItem('rs3-holdings', JSON.stringify(Array.from({ length: 12 }, (_, index) => ({ ...item, id: 3000 + index, name: 'Holding ' + index }))));
+  });
+  await page.reload();
+  await openHoldings(page);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const row = page.locator('#holdingsList .holding').last(), trigger = row.getByRole('button', { name: 'Actions for Holding 11', exact: true });
+  await trigger.click();
+  const menu = row.locator('.overflow-options');
+  await expect(menu).toBeVisible();
+  const bounds = await menu.boundingBox(), navigation = await nav(page).boundingBox();
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(navigation.y);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test('overflow menus scroll internally when neither side has enough room for every action', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 420 });
+  await page.evaluate(() => {
+    const item = JSON.parse(localStorage.getItem('rs3-holdings'))[0];
+    localStorage.setItem('rs3-holdings', JSON.stringify(Array.from({ length: 10 }, (_, index) => ({ ...item, id: 3000 + index, name: 'Holding ' + index }))));
+  });
+  await page.reload();
+  await openHoldings(page);
+  await page.evaluate(() => window.scrollTo(0, 70));
+  const row = page.locator('#holdingsList .holding').first();
+  await row.getByRole('button', { name: 'Actions for Holding 0', exact: true }).click();
+  const menu = row.locator('.overflow-options');
+  const bounds = await menu.boundingBox(), navigation = await nav(page).boundingBox();
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(navigation.y);
+  const remove = menu.getByRole('button', { name: 'Remove Holding 0', exact: true });
+  await remove.scrollIntoViewIfNeeded();
+  const button = await remove.boundingBox();
+  expect(button.y).toBeGreaterThanOrEqual(0);
+  expect(button.y + button.height).toBeLessThanOrEqual(navigation.y);
+});
+
+test('History presents current wealth, a useful first-snapshot state and a 2 by 2 sales summary', async ({ page }) => {
+  const wealth = await page.locator('#totalWealth').textContent();
+  await nav(page).getByRole('button', { name: 'History', exact: true }).click();
+  await expect(page.locator('#historyTotal')).toHaveText(wealth);
+  await expect(page.locator('#historyChart')).toBeHidden();
+  await expect(page.locator('#historyEmpty')).toContainText(/more history|more snapshots/i);
+  const cells = page.locator('#salesSummary .sales-totals > div');
+  await expect(cells).toHaveCount(4);
+  const bounds = await Promise.all((await cells.all()).map(cell => cell.boundingBox()));
+  expect(bounds[0].y).toBe(bounds[1].y);
+  expect(bounds[2].y).toBe(bounds[3].y);
+  expect(bounds[2].y).toBeGreaterThan(bounds[0].y);
+  const heading = await page.locator('#salesHeading').boundingBox();
+  const range = page.getByRole('combobox', { name: 'Sales date range' });
+  const filter = await range.boundingBox();
+  expect(Math.abs(filter.y - heading.y)).toBeLessThan(20);
+  await range.selectOption('custom');
+  await expect(page.getByLabel('Start date', { exact: true })).toBeVisible();
+  await page.getByLabel('Start date', { exact: true }).fill('2099-01-01');
+  await expect(page.locator('#salesEmpty')).toHaveText('No sales in this date range.');
+  await range.selectOption('all');
+  await expect(page.locator('#salesRows .sales-row')).toHaveCount(1);
+  await expect(page.getByLabel('Start date', { exact: true })).toBeHidden();
+});
+
+for (const width of [320, 390, 768, 1280]) {
+  test(`all Trading views, menus and page footer fit at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+    for (const view of ['Active Flips', 'Long-term Holdings', 'Market Activity']) {
+      await page.getByRole('button', { name: view, exact: true }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await page.locator('#wikiSource').scrollIntoViewIfNeeded();
+    if (width <= 640) {
+      const footer = await page.locator('#wikiSource').boundingBox(), navigation = await nav(page).boundingBox();
+      expect(footer.y + footer.height).toBeLessThanOrEqual(navigation.y);
+    }
+  });
+}

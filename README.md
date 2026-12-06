@@ -13,6 +13,12 @@ A simple browser app for keeping track of your RuneScape wealth. It supports Run
 
 Switch games using the button at the top. The app starts with an example portfolio; restore a backup or clear the example under **Settings** to start your own.
 
+Use **Add item** or **Add flip** to search, select a result, and enter its details before adding it. A row's **⋯** menu lets you edit details, record a sale, move a holding, or remove it. Changes save immediately when confirmed. These shared dialogs appear as bottom sheets on phones and centered windows on larger screens. Expand a sale in History to inspect its costs and return; its menu also lets you delete the record.
+
+Trading opens on **Market Activity**, followed by **Active Flips** and **Long-term Holdings**. Long-term Holdings shows one list with **Invested** and **Owned** labels; use its dropdown to show all holdings or filter by either type. Add items or manage them through a row's actions. Quote freshness and the Wiki source appear together in the footer. History shows your current wealth above its chart; the trend appears once snapshots exist for more than one day.
+
+Automatic prices use the latest buy/sell midpoint, falling back to a single quote or saved price. Manual prices stay under your control; stale and unavailable values are identified. Recorded sales show GE tax and net proceeds, with a tax-free direct-trade option. Historical sales remain unchanged. See [valuation and tax rules](docs/valuation-and-tax.md).
+
 ## Keeping your data
 
 Your portfolio is saved in your browser. Use **Settings** to save or restore a backup before clearing browser data or moving to another device. One backup can hold both game portfolios.

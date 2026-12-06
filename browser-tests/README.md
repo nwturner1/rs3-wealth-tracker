@@ -7,3 +7,7 @@ The browser suite uses Microsoft Edge on Windows and includes WebKit mobile chec
 Each worker serves the app on its own loopback port. Browser contexts use isolated storage and synthetic portfolios; Settings, backup restore, navigation, and manifest images are exercised on desktop and mobile layouts. Traces from failures are saved under the ignored `test-results/` directory.
 
 To regenerate the manifest's example-portfolio images, run `node browser-tests/capture-install-screenshots.mjs`. Keep manifest dimensions in sync if viewport sizes change.
+
+Responsive workflow tests cover search → details → final add, cancel/validation, keyboard focus and reorder, pricing refresh during a draft, sale/undo, game separation, and small viewports. Offline editor checks run with real service workers in Chromium. File autosave checks are Chromium-only.
+
+Run `node browser-tests/capture-responsive.mjs` to capture Dashboard, Trading's three views, History, and the shared editor at 390px, 768px, and 1280px in both light and dark themes. Images are written to the ignored `test-results/layouts/` directory. Keyboard resizing is simulated through the visual viewport API; hardware keyboard and actual iPhone testing remain separate checks.

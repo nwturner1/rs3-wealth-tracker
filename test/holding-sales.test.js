@@ -10,7 +10,7 @@ const hat = (extra = {}) => ({ id: 1044, name: 'Hat', category: 4, quantity: 3, 
 const coins = quantity => ({ id: 995, name: 'Coins', category: 3, quantity, unit: 1, automatic: false });
 
 function setup(items = [hat()], answers = ['120']) {
-  const elements = { undoRemove: { hidden: true }, exampleNotice: {}, salesFrom: { value: '' }, salesTo: { value: '' }, salesFromText: {}, salesToText: {}, clearSalesFilter: {}, salesRangeStatus: {}, salesDateLabel: {}, salesDateFilter: { open: false } };
+  const elements = { undoRemove: { hidden: true }, exampleNotice: {}, salesFrom: { value: '' }, salesTo: { value: '' }, salesFromText: {}, salesToText: {}, clearSalesFilter: {}, salesRange: { value: 'all' }, salesRangeStatus: {}, salesDateLabel: {}, salesDateFilter: { hidden: true } };
   const storage = new Map(), inputs = new Map(), messages = [], prompts = [];
   const context = {
     ...portfolio, holdings: structuredClone(items), flips: [], balances: [], legacyInvestmentGP: 0,
@@ -39,6 +39,9 @@ function setup(items = [hat()], answers = ['120']) {
   runInNewContext(section('function replacePortfolio(', 'function saveReplacement('), context);
   runInNewContext(section('function editorPriceDetail(', 'function renderHoldingQuoteStatus('), context);
   context.holdingQuoteIssue = () => '';
+  // Sale prices now come from the shared dialog, supplied explicitly to the transaction.
+  const recordSale = context.sellHolding;
+  context.sellHolding = (index, quantity = null) => recordSale(index, quantity, answers.shift() ?? null);
   context.renderEditor();
   return { context, storage, inputs, messages, prompts, elements, undo: () => elements.undoRemove.onclick() };
 }
@@ -53,24 +56,25 @@ test('adding a holding works with optional cost, including zero', () => {
   assert.equal(JSON.parse(storage.get('rs3-holdings')).length, 2);
 });
 
-test('selling a full edited stack credits existing cash immediately and persists both', () => {
+test('selling a full saved stack credits existing cash immediately and persists both', () => {
   const { context: c, inputs, storage, elements, messages, prompts } = setup([hat({ cost: 80 }), coins(50)]);
-  inputs.get('[data-q="0"]').value = '4';
+  c.holdings[0].quantity = 4;
   c.sellHolding(0);
   assert.equal(c.holdings.length, 1);
-  assert.equal(c.holdings[0].quantity, 530);
-  assert.equal(portfolio.portfolioValues(c.holdings, 0).cash, 530);
-  assert.equal(JSON.parse(storage.get('rs3-holdings'))[0].quantity, 530);
+  assert.equal(c.holdings[0].quantity, 522);
+  assert.equal(portfolio.portfolioValues(c.holdings, 0).cash, 522);
+  assert.equal(JSON.parse(storage.get('rs3-holdings'))[0].quantity, 522);
   assert.equal(elements.undoRemove.hidden, false);
-  assert.match(prompts[0], /80.*GP/);
-  assert.match(messages.at(-1), /160 GP profit/);
+  assert.equal(c.sales[0].cost, 80);
+  assert.match(messages.at(-1), /152 GP profit/);
+  assert.equal(c.sales[0].tax, 8);
 });
 
 test('partial sales retain unsold quantity and undo removes exactly the proceeds', () => {
   const { context: c, undo } = setup([hat({ cost: 80 }), coins(50)]);
   c.sellHolding(0, 2);
   assert.equal(c.holdings.find(h => h.id === 1044).quantity, 1);
-  assert.equal(c.holdings.find(h => h.id === 995).quantity, 290);
+  assert.equal(c.holdings.find(h => h.id === 995).quantity, 286);
   undo();
   assert.equal(c.holdings.find(h => h.id === 1044).quantity, 3);
   assert.equal(c.holdings.find(h => h.id === 995).quantity, 50);
@@ -80,10 +84,10 @@ test('consecutive sales and removals undo individually in reverse order', () => 
   const { context: c, undo, elements } = setup([hat(), hat({ id: 1050, name: 'Santa', category: 0, quantity: 2 }), coins(50)], ['120', '200']);
   c.sellHolding(0);
   c.sellHolding(0);
-  assert.equal(c.holdings.find(h => h.id === 995).quantity, 810);
+  assert.equal(c.holdings.find(h => h.id === 995).quantity, 796);
   undo();
   assert.equal(c.holdings.find(h => h.id === 1050).quantity, 2);
-  assert.equal(c.holdings.find(h => h.id === 995).quantity, 410);
+  assert.equal(c.holdings.find(h => h.id === 995).quantity, 404);
   assert.equal(elements.undoRemove.hidden, false);
   c.removeItem(c.holdings.findIndex(h => h.id === 1050));
   undo();
@@ -97,7 +101,7 @@ test('sale undo removes newly created cash and leaves legacy balances intact', (
   const { context: c, undo } = setup();
   c.balances = [{ name: 'GE trading capital', category: 5, quantity: 1, unit: 90 }];
   c.sellHolding(0);
-  assert.equal(c.total(), 360);
+  assert.equal(c.total(), 354);
   undo();
   assert.equal(c.holdings.length, 1);
   assert.equal(c.holdings[0].id, 1044);
@@ -132,12 +136,12 @@ test('zero-price sales work but zero-quantity holdings cannot be sold', () => {
   assert.equal(empty.storage.size, 0);
 });
 
-test('remove and undo preserve pending editor changes and original order', () => {
+test('remove and undo preserve saved values and original order', () => {
   const { context: c, inputs, undo } = setup([hat(), hat({ id: 1050 })]);
-  inputs.get('[data-q="1"]').value = '7';
+  c.holdings[1].quantity = 7;
   c.removeItem(0);
   assert.equal(c.holdings[0].quantity, 7);
-  inputs.get('[data-u="0"]').value = '200';
+  c.holdings[0].unit = 200;
   undo();
   assert.equal(c.holdings[0].id, 1044);
   assert.equal(c.holdings[1].quantity, 7);
@@ -147,11 +151,11 @@ test('remove and undo preserve pending editor changes and original order', () =>
 test('insufficient cash blocks undo without losing the sale record', () => {
   const { context: c, inputs, undo, elements } = setup();
   c.sellHolding(0);
-  inputs.get('[data-q="0"]').value = '1';
+  c.holdings[0].quantity = 1;
   undo();
   assert.equal(c.holdings.some(h => h.id === 1044), false);
   assert.equal(elements.undoRemove.hidden, false);
-  inputs.get('[data-q="0"]').value = '360';
+  c.holdings[0].quantity = 354;
   undo();
   assert.equal(c.holdings[0].id, 1044);
 });
@@ -167,7 +171,7 @@ test('portfolio replacement clears all sale undo state', () => {
 
 test('cost basis is editable, displayed and survives portfolio reload/import', () => {
   const { context: c, inputs } = setup();
-  inputs.get('[data-c="0"]').value = '80';
+  c.holdings[0].cost = 80;
   const edited = c.editedHoldings();
   assert.equal(edited[0].cost, 80);
   assert.match(c.editorPriceDetail(edited[0]), /80.*GP/);
@@ -183,7 +187,7 @@ test('cost basis is editable, displayed and survives portfolio reload/import', (
 test('sales use Owned cash without merging into Invested coins', () => {
   const { context: c, undo } = setup([hat({ category: 0 }), coins(50), { ...coins(1000), category: 4 }]);
   c.sellHolding(0);
-  assert.equal(c.holdings.find(h => h.id === 995 && h.category === 3).quantity, 410);
+  assert.equal(c.holdings.find(h => h.id === 995 && h.category === 3).quantity, 404);
   assert.equal(c.holdings.find(h => h.id === 995 && h.category === 4).quantity, 1000);
   undo();
   assert.equal(c.holdings.find(h => h.id === 995 && h.category === 3).quantity, 50);
@@ -195,7 +199,7 @@ test('undo refuses duplicate restored holdings and overflowing totals without sp
   duplicate.context.holdings.push(hat());
   duplicate.context.renderEditor();
   duplicate.undo();
-  assert.equal(duplicate.context.holdings.find(h => h.id === 995).quantity, 360);
+  assert.equal(duplicate.context.holdings.find(h => h.id === 995).quantity, 354);
   assert.equal(duplicate.elements.undoRemove.hidden, false);
   const overflow = setup([hat({ quantity: 1, unit: Number.MAX_SAFE_INTEGER })], ['0']);
   overflow.context.sellHolding(0);
@@ -207,17 +211,13 @@ test('undo refuses duplicate restored holdings and overflowing totals without sp
   assert.equal(overflow.elements.undoRemove.hidden, false);
 });
 
-test('bad editor costs block actions and blank cost clears an existing basis', () => {
-  for (const value of ['-1', '1.5', 'abc', '9007199254740992']) {
-    const { context: c, inputs, storage } = setup();
-    inputs.get('[data-c="0"]').value = value;
-    c.sellHolding(0);
-    assert.equal(storage.size, 0, value);
-    assert.equal(c.holdings[0].quantity, 3);
-  }
-  const { context: c, inputs } = setup([hat({ cost: 80 })]);
-  inputs.get('[data-c="0"]').value = '';
-  assert.equal(c.editedHoldings()[0].cost, null);
+test('saved holdings readers return detached copies without depending on permanent fields', () => {
+  const { context: c } = setup([hat({ cost: 80 })]);
+  c.document.querySelector = () => { throw Error('No permanent editor fields'); };
+  const copy = c.editedHoldings();
+  copy[0].cost = null; copy[0].quantity = 0;
+  assert.equal(c.holdings[0].cost, 80);
+  assert.equal(c.holdings[0].quantity, 3);
 });
 
 // A minimal DOM adapter runs the production editor and its actual button handlers.
@@ -225,7 +225,12 @@ test('bad editor costs block actions and blank cost clears an existing basis', (
 class Element {
   constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; this.attributes = {}; }
   setAttribute(key, value) { this.attributes[key] = value; }
-  append(...children) { this.children.push(...children); }
+  append(...children) { this.children.push(...children.map(child => {
+    if (typeof child !== 'string') return child;
+    const text = new Element('text'); text.textContent = child; return text;
+  })); }
+  addEventListener() {}
+  focus() {}
   replaceChildren(...children) { this.children = children; }
   hasChildNodes() { return this.children.length > 0; }
   insertAdjacentHTML(_, html) {
@@ -240,46 +245,6 @@ class Element {
 }
 const descendants = element => [element, ...element.children.flatMap(descendants)];
 
-test('Owned and Invested editor Sold buttons sell their row and Coins have no Sold button', () => {
-  const { context: c, elements } = setup([hat({ cost: 80 }), hat({ id: 1050, category: 0 }), coins(50)], ['120', '200']);
-  elements.editor = new Element('div'); elements.investedEditor = new Element('div');
-  c.document.createElement = tag => new Element(tag);
-  c.document.querySelector = selector => {
-    const [, key, value] = selector.match(/^\[([^=]+)="([^"]+)"\]$/);
-    return [elements.editor, elements.investedEditor].flatMap(descendants).find(el => el.attributes[key] === value);
-  };
-  c.itemLabel = () => new Element('span');
-  c.setupItemReorder = () => {};
-  runInNewContext(section('function renderEditor()', 'function renderHistory()'), c);
-  c.renderEditor();
-  const soldButton = row => descendants(row).find(el => el.tag === 'button' && el.textContent === 'Sold');
-  const actions = descendants(elements.investedEditor.children[0]).find(el => el.tag === 'details');
-  assert.ok(actions, 'holding actions use a single closed disclosure menu');
-  assert.equal(actions.open, false);
-  assert.equal(actions.children[0].tag, 'summary');
-  assert.equal(actions.children[0].textContent, 'Actions');
-  assert.equal(actions.children[1].children.length, 3);
-  actions.open = true;
-  assert.ok(soldButton(elements.investedEditor.children[0]));
-  assert.ok(soldButton(elements.editor.children[0]));
-  assert.equal(soldButton(elements.editor.children[1]), undefined);
-  const cost = c.document.querySelector('[data-c="0"]');
-  assert.equal(cost.value, '80');
-  cost.value = '90';
-  soldButton(elements.investedEditor.children[0]).onclick();
-  assert.equal(actions.open, false);
-  assert.equal(c.holdings.some(h => h.id === 1044), false);
-  assert.equal(c.holdings.find(h => h.id === 995).quantity, 410);
-  soldButton(elements.editor.children[0]).onclick();
-  assert.equal(c.holdings.length, 1);
-  assert.equal(c.holdings[0].quantity, 1010);
-  descendants(elements.editor.children[0]).find(el => el.textContent === 'Move to Invested').onclick();
-  assert.equal(c.holdings[0].category, 4);
-  descendants(elements.investedEditor.children[0]).find(el => el.textContent === 'Remove').onclick();
-  assert.equal(c.holdings.length, 0);
-  assert.equal(c.sales.length, 2, 'removing holdings does not remove sales history');
-});
-
 test('sales capture immutable cost and proceeds, persist, and undo only the matching sale', () => {
   const { context: c, storage, undo, inputs } = setup([hat({ cost: 80 })], ['120', '50']);
   c.sellHolding(0, 1);
@@ -289,7 +254,7 @@ test('sales capture immutable cost and proceeds, persist, and undo only the matc
   assert.equal(first.price, 120);
   assert.equal(first.cost, 80);
   assert.ok(Number.isFinite(Date.parse(first.date)));
-  inputs.get('[data-c="0"]').value = '100';
+  c.holdings[0].cost = 100;
   c.sellHolding(0);
   assert.equal(c.sales.length, 2);
   assert.equal(c.sales[0].cost, 80);
@@ -310,7 +275,7 @@ test('cancelled or rejected sales and failed undo do not change recorded history
   const { context: c, inputs, undo } = setup();
   c.sellHolding(0);
   assert.equal(c.sales.length, 1);
-  inputs.get('[data-q="0"]').value = '0';
+  c.holdings[0].quantity = 0;
   undo();
   assert.equal(c.sales.length, 1);
 });
@@ -367,6 +332,7 @@ function setupSalesView(sales = [], items = []) {
   for (const id of ['salesRows', 'salesSummary', 'salesEmpty']) elements[id] = new Element('div');
   c.document.createElement = tag => new Element(tag);
   c.itemLabel = item => { const el = new Element('span'); el.textContent = item.name; return el; };
+  runInNewContext(section('function itemRow(', 'function positionRow('), c);
   c.queueBackup = () => {};
   c.sales = structuredClone(sales);
   runInNewContext(section('function renderSales()', 'function renderHistory()'), c);
@@ -377,7 +343,7 @@ function setupSalesView(sales = [], items = []) {
       elements.salesFrom.value = from; elements.salesTo.value = to;
       elements.salesFrom.onchange();
     },
-    deleteButton: (index = 0) => descendants(elements.salesRows.children[index]).find(el => el.tag === 'button' && el.textContent === 'Delete')
+    deleteButton: (index = 0) => descendants(elements.salesRows.children[index]).find(el => el.tag === 'button' && el.textContent === 'Delete sale')
   };
 }
 
@@ -489,7 +455,7 @@ test('the date filter label describes selected ranges and prompts for invalid da
   assert.equal(elements.salesDateLabel.textContent.match(/2026/g).length, 1);
   setRange('2026-12-06', '2026-12-05');
   assert.equal(elements.salesDateLabel.textContent, 'Check dates');
-  assert.equal(elements.salesDateFilter.open, true);
+  assert.equal(elements.salesDateFilter.hidden, false);
 });
 
 test('a date range with no matching sales shows the empty state and hides totals', () => {

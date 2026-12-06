@@ -1,5 +1,18 @@
 import { test, expect } from './fixtures.js';
 
+test('the page declares a favicon that loads as the existing app icon', async ({ page, request, baseURL }) => {
+  const html = await (await request.get('/')).text();
+  await page.goto('/manifest.webmanifest');
+  const icon = await page.evaluate(async ({ html, baseURL }) => {
+    const link = new DOMParser().parseFromString(html, 'text/html').querySelector('link[rel="icon"]');
+    if (!link) return null;
+    const image = new Image(); image.src = new URL(link.getAttribute('href'), baseURL + '/').href;
+    await image.decode(); return { width: image.naturalWidth, height: image.naturalHeight, url: image.src };
+  }, { html, baseURL });
+  expect(icon).toMatchObject({ width: 192, height: 192 });
+  expect((await request.get(icon.url)).ok()).toBe(true);
+});
+
 test('the install manifest provides loadable square icons and desktop/mobile screenshots', async ({ page, request, baseURL }) => {
   const response = await request.get('/manifest.webmanifest');
   expect(response.ok()).toBe(true);

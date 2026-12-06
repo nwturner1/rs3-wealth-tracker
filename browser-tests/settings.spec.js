@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.js';
+import { test, expect, openHoldings } from './fixtures.js';
 
 const sale = { saleId: 'browser-sale', date: '2026-12-05T15:00:00.000Z', id: 1044, name: 'Test hat', category: 4, quantity: 1, price: 120, cost: 80 };
 
@@ -7,6 +7,7 @@ test.beforeEach(async ({ page }) => {
     if (localStorage.getItem('rs3-holdings') === null) {
       localStorage.setItem('rs3-holdings', '[]');
       localStorage.setItem('rs3-sales', JSON.stringify([sale]));
+      localStorage.setItem('rs3-item-catalog', JSON.stringify({ at: Date.now(), items: [{ id: 995, name: 'Coins' }] }));
     }
   }, { sale });
   await page.route('https://**/*', route => route.abort());
@@ -76,6 +77,7 @@ test('autosave writes the linked backup and saves later changes', async ({ page,
   });
   expect((await readBackup()).portfolios.rs3.sales).toHaveLength(1);
   await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByRole('button', { name: 'Actions for Test hat', exact: true }).click();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: /Delete sale of Test hat/ }).click();
   await expect.poll(async () => (await readBackup()).portfolios.rs3.sales.length).toBe(0);
@@ -96,8 +98,11 @@ test('autosave leaves a backup changed outside the app untouched', async ({ page
     const writer = await handle.createWritable();
     await writer.write(text); await writer.close();
   }, externalChange);
-  await navigation(page).getByRole('button', { name: 'Holdings', exact: true }).click();
-  await page.getByRole('button', { name: 'Save holdings', exact: true }).click();
+  await openHoldings(page);
+  await page.getByRole('button', { name: 'Add item', exact: true }).click();
+  await page.getByLabel('Search RuneScape items').fill('995');
+  await page.getByRole('button', { name: 'Add Coins to Invested', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Add item', exact: true }).click();
   await expect(page.locator('#autoBackupStatus')).toContainText('autosave paused');
   const actual = await page.evaluate(async () => {
     const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
@@ -113,10 +118,11 @@ for (const width of [320, 390, 480]) {
     await page.goto('/');
     await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
     const from = page.getByLabel('Start date', { exact: true }), to = page.getByLabel('End date', { exact: true });
-    const summary = page.locator('#salesDateSummary');
-    await expect(summary).toContainText('All time');
+    const range = page.getByRole('combobox', { name: 'Sales date range' });
+    const summary = page.locator('#salesDateLabel');
+    await expect(range).toHaveValue('all');
     await expect(from).toBeHidden();
-    await summary.click();
+    await range.selectOption('custom');
     const fields = page.locator('.sales-date-control');
     await expect(fields).toHaveCount(2);
     for (const field of await fields.all()) {
@@ -128,8 +134,8 @@ for (const width of [320, 390, 480]) {
         await expect(field.locator('svg')).toBeVisible();
       }
       const fieldBox = await field.boundingBox(), panelBox = await page.locator('article[aria-labelledby="salesHeading"]').boundingBox();
-      expect(fieldBox.x).toBeGreaterThan(panelBox.x);
-      expect(fieldBox.x + fieldBox.width).toBeLessThan(panelBox.x + panelBox.width);
+      expect(fieldBox.x).toBeGreaterThanOrEqual(panelBox.x);
+      expect(fieldBox.x + fieldBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
       const content = await field.evaluate(control => ({ width: control.clientWidth, content: control.scrollWidth }));
       expect(content.content).toBeLessThanOrEqual(content.width);
     }
@@ -146,11 +152,7 @@ for (const width of [320, 390, 480]) {
     expect(second.y).toBeGreaterThanOrEqual(first.y + first.height + 8);
     await expect(page.locator('#salesRows .sales-row')).toHaveCount(1);
     await expect(summary).toContainText('2026');
-    await summary.click();
-    await expect(from).toBeHidden();
-    await expect(page.locator('#salesRows .sales-row')).toHaveCount(1);
-    await summary.focus(); await summary.press('Enter');
-    await expect(from).toBeVisible();
+    await expect(range).toHaveValue('custom');
     await page.getByRole('button', { name: 'Clear dates', exact: true }).click();
     await expect(from).toHaveValue(''); await expect(to).toHaveValue('');
     await expect(summary).toContainText('All time');
@@ -164,7 +166,7 @@ test('date fields wrap within a narrow sales panel even when the viewport is wid
   await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
   const panel = page.locator('article[aria-labelledby="salesHeading"]');
   await panel.evaluate(element => element.style.maxWidth = '320px');
-  await page.locator('#salesDateSummary').click();
+  await page.getByRole('combobox', { name: 'Sales date range' }).selectOption('custom');
   const fields = page.locator('.sales-date-control');
   const first = await fields.nth(0).boundingBox(), second = await fields.nth(1).boundingBox();
   expect(second.y).toBeGreaterThanOrEqual(first.y + first.height + 8);
