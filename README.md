@@ -1,12 +1,44 @@
-# rs3-wealth-tracker
-Personal wealth tracking dashboard for RuneScape 3 and Old School RuneScape. Choose a game at the top of the app. One backup contains the portfolios for both games.
+# RuneScape Wealth Tracker
 
-Run the unit tests with `npm test` (Node.js 18 or newer). The suite uses Node’s built-in test runner and requires no dependencies.
+A simple browser app for keeping track of your RuneScape wealth. It supports RuneScape 3 and Old School RuneScape, with a separate portfolio for each game.
 
-## Wiki API policy review
+[Open the tracker](https://nwturner1.github.io/rs3-wealth-tracker/)
 
-Reviewed the [RS3](https://runescape.wiki/w/RuneScape:Real-time_Prices#Acceptable_use_policy) and [OSRS](https://oldschool.runescape.wiki/w/RuneScape:Real-time_Prices#Acceptable_use_policy) policies on 2026-12-04. Both ask automated tools to send a descriptive User-Agent; contact information is optional. They reserve the right to restrict usage that threatens API stability but specify no fixed polling interval, client-cache lifetime, attribution requirement, or retry algorithm. The bulk-endpoint guidance is already followed: one `/latest` request serves all tracked items. Five-minute polling, the 24-hour catalog cache, in-flight request deduplication, saved-price fallback, and the existing Wiki source link are unchanged. Failed HTTP requests end the attempt without immediate automatic retries.
+## What you can do
 
-The app sends `Api-User-Agent: rs3-wealth-tracker - RS3/OSRS portfolio valuation (+https://github.com/nwturner1/rs3-wealth-tracker)` on price and catalog requests. CORS preflight checks for both games' `/latest` and `/mapping` endpoints returned HTTP 204 with `Access-Control-Allow-Headers: api-user-agent`, allowing this browser header without a proxy. Browser fetch requests still use the browser's ordinary User-Agent; Chrome silently drops a custom User-Agent ([MDN](https://developer.mozilla.org/en-US/docs/Glossary/Forbidden_request_header)).
+- Track the items you own, your investments, and active flips.
+- Check the latest reported prices from the RuneScape Wiki.
+- Record sales and see your profit or loss and percentage return when you enter a cost basis.
+- Review your wealth over time and filter sales by date.
 
-**Policy acceptance remains unresolved; full compliance is not confirmed.** CORS permission establishes technical support, not a policy exemption. Ask the Wiki developers in the policies' `#api-discussion` channel to confirm that this `Api-User-Agent` satisfies their identification request. The reviewed Prices API policies do not explicitly document that alternative; MediaWiki-specific conventions should not be assumed to apply to the separate Prices API. The policies also recommend contacting that channel for real-time pipelines. No backend or proxy has been added.
+Switch games using the button at the top. The app starts with an example portfolio; restore a backup or clear the example under **Settings** to start your own.
+
+## Keeping your data
+
+Your portfolio is saved in your browser. Use **Settings** to save or restore a backup before clearing browser data or moving to another device. One backup can hold both game portfolios.
+
+Where supported, you can enable autosave to a backup file in your OneDrive folder. Restore the latest backup before editing on another device.
+
+## Run locally
+
+There is no build step. Serve the project folder with a local web server. For example, if you have Python installed:
+
+```sh
+python -m http.server 8765 --bind 127.0.0.1
+```
+
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) in your browser.
+
+## Tests
+
+With Node.js and npm installed:
+
+```sh
+npm ci
+npm test
+npm run test:browser
+```
+
+The browser tests use Edge on Windows. See the [browser test notes](browser-tests/README.md) for other platforms and screenshot updates.
+
+Technical details about price requests are in the [Wiki API notes](docs/wiki-api-notes.md).

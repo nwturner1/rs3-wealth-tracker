@@ -608,11 +608,6 @@ function updateEditorPrice(index, previousUnit, holding) {
 function renderEditor() {
   const owned = $('editor'), invested = $('investedEditor');
   owned.replaceChildren(); invested?.replaceChildren();
-  const legacy = $('legacyInvestmentNote');
-  if (legacy) {
-    legacy.hidden = !legacyInvestmentGP;
-    legacy.textContent = `Previous manual investment balance · ${legacyInvestmentGP.toLocaleString()} GP. This figure is for reference. Add the underlying items to count them in total wealth.`;
-  }
   holdings.forEach((h, i) => {
     const el = document.createElement('div'), heading = document.createElement('div'), name = itemLabel(h), remove = document.createElement('button'); el.className = 'holding'; heading.className = 'holding-heading';
     el.dataset.holdingIndex = i;
