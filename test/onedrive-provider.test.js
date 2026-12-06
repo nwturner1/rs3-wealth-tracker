@@ -128,10 +128,28 @@ test('rejects insecure or credential-bearing download URLs before sending a requ
   }
 });
 
-test('missing download URL has a distinct diagnostic and never causes a download', async () => {
-  const { provider, calls } = setup([json({ id: 'app' }), json({ ...item, '@microsoft.graph.downloadUrl': undefined })]);
+test('missing path download URL is resolved through full file metadata by ID', async () => {
+  const selected = { ...item, '@microsoft.graph.downloadUrl': undefined };
+  const { provider, calls } = setup([json({ id: 'app' }), json(selected), json(item), new Response('{}'), json(item)]);
+  assert.deepEqual(await provider.read(), { text: '{}', version: { id: item.id, eTag: item.eTag } });
+  assert.equal(calls[2].url, `${graph}/items/file!1`);
+  assert.equal(calls[2].headers.Authorization, 'Bearer secret');
+  assert.equal(calls[3].headers.Authorization, undefined);
+});
+
+test('a file changed during download URL resolution conflicts before downloading', async () => {
+  for (const changed of [{ ...item, eTag: '"changed"' }, { ...item, id: 'other' }]) {
+    const { provider, calls } = setup([json({ id: 'app' }), json({ ...item, '@microsoft.graph.downloadUrl': undefined }), json(changed)]);
+    await assert.rejects(provider.read(), { code: 'conflict' });
+    assert.equal(calls.length, 3);
+  }
+});
+
+test('missing URL in both metadata responses has a distinct diagnostic and never downloads', async () => {
+  const withoutUrl = { ...item, '@microsoft.graph.downloadUrl': undefined };
+  const { provider, calls } = setup([json({ id: 'app' }), json(withoutUrl), json(withoutUrl)]);
   await assert.rejects(provider.read(), { code: 'invalid_response', operation: 'backup download', reason: 'download_missing' });
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
 });
 test('missing item during conditional write is a conflict and no creation fallback occurs', async () => {
   const { provider, calls } = setup([json({}, 404)]);

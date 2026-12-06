@@ -1,6 +1,6 @@
 import { createOneDriveAuth } from './onedrive-auth.js?v=93';
-import { createOneDriveProvider } from './onedrive-provider.js?v=98';
-import { createCloudBackup } from './cloud-backup.js?v=98';
+import { createOneDriveProvider } from './onedrive-provider.js?v=99';
+import { createCloudBackup } from './cloud-backup.js?v=99';
 import { setBackupClearLock } from './backup-controls.js?v=93';
 
 export function setupOneDriveBackup({ serialize, validate, restore, isEditing = () => false }) {

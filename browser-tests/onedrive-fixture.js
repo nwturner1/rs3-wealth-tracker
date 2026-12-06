@@ -72,7 +72,7 @@ export async function openOneDrive(page, previewURL, { remote = null, connected 
       }
       if (url.pathname.endsWith('/special/approot')) return route.fulfill({ json: { id: 'app-folder' } });
       if (cloud.remote === null) return route.fulfill({ status: 404 });
-      return route.fulfill({ json: { id: 'backup', eTag: '"v' + cloud.revision + '"', size: Buffer.byteLength(cloud.remote), '@microsoft.graph.downloadUrl': 'https://my.microsoftpersonalcontent.com/personal/backup.json' } });
+      return route.fulfill({ json: { id: 'backup', eTag: '"v' + cloud.revision + '"', size: Buffer.byteLength(cloud.remote), '@microsoft.graph.downloadUrl': url.searchParams.has('$select') ? undefined : 'https://my.microsoftpersonalcontent.com/personal/backup.json' } });
     }
     if (url.href.includes('/latest')) return route.fulfill({ json: { data: {} } });
     return route.abort();

@@ -121,7 +121,20 @@ export function createOneDriveProvider({ getToken, fetch = globalThis.fetch, tim
         throw failure('invalid_response', 'OneDrive did not provide a valid backup size.', { operation: 'backup metadata', reason: 'file_size' });
       }
       if (item.size > MAX_BYTES) throw failure('too_large', 'The OneDrive backup is too large.');
-      const text = await request(downloadUrl(item['@microsoft.graph.downloadUrl']), { anonymous: true, operation: 'backup download' });
+      let address = item['@microsoft.graph.downloadUrl'];
+      if (typeof address !== 'string' || !address.trim()) {
+        // Some responses omit annotations from selected path metadata. Resolve the
+        // same file by ID without a projection before treating its URL as missing.
+        const full = await request(`${DRIVE}/items/${encodeURIComponent(version.id)}`, {
+          json: true, missingConflict: true, operation: 'backup metadata',
+        });
+        const resolved = versionOf(full);
+        if (resolved.id !== version.id || resolved.eTag !== version.eTag) {
+          throw failure('conflict', 'The OneDrive backup changed while resolving its download address.');
+        }
+        address = full['@microsoft.graph.downloadUrl'];
+      }
+      const text = await request(downloadUrl(address), { anonymous: true, operation: 'backup download' });
       // Do not pair content with a newer version if another client wrote during download.
       const current = versionOf(await request(path + SELECT, { json: true, missingConflict: true, operation: 'backup version check' }), 'invalid_response', 'backup version check');
       if (current.id !== version.id || current.eTag !== version.eTag) {
