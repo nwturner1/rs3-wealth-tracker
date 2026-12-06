@@ -1,0 +1,59 @@
+import { test, expect } from './fixtures.js';
+
+const sale = { saleId: 'browser-sale', date: '2026-12-05T15:00:00.000Z', id: 1044, name: 'Test hat', category: 4, quantity: 1, price: 120, cost: 80 };
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(({ sale }) => {
+    if (localStorage.getItem('rs3-holdings') === null) {
+      localStorage.setItem('rs3-holdings', '[]');
+      localStorage.setItem('rs3-sales', JSON.stringify([sale]));
+    }
+  }, { sale });
+  await page.route('https://**/*', route => route.abort());
+});
+
+function navigation(page) {
+  return page.getByRole('navigation', { name: 'Views' }).filter({ visible: true });
+}
+
+test('Settings navigation exposes backups while History contains only wealth and sales', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  const nav = navigation(page);
+  await nav.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.locator('#settings');
+  await expect(settings).toBeVisible();
+  await expect(settings.getByRole('heading', { name: 'Backup', exact: true })).toBeVisible();
+  await expect(settings.getByRole('button', { name: 'Choose file', exact: true })).toBeVisible();
+  await expect(settings.getByRole('button', { name: 'Clear all items', exact: true })).toBeVisible();
+  await expect(page.locator('#history')).toBeHidden();
+  await expect(nav.getByRole('button', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.reload();
+  await expect(settings).toBeVisible();
+  await nav.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Daily wealth', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sales history', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Backup', exact: true })).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('a backup imported from Settings updates the portfolio and sales history', async ({ page }) => {
+  await page.goto('/');
+  const nav = navigation(page);
+  await nav.getByRole('button', { name: 'Settings', exact: true }).click();
+  const backup = { holdings: [{ id: 995, name: 'Coins', category: 3, quantity: 321, unit: 1 }], sales: [{ ...sale, name: 'Restored hat' }] };
+  await page.locator('#import').setInputFiles({ name: 'portfolio.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+  await expect(page.locator('#status')).toContainText('Portfolio imported');
+  await expect(page.locator('#settings')).toBeVisible();
+  await nav.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(page.locator('#salesRows')).toContainText('Restored hat');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings'))[0].quantity)).toBe(321);
+});
+
+test('the retired Alerts selection opens Settings', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('rs3-current-page', 'alerts'));
+  await page.goto('/');
+  await expect(page.locator('#settings')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Alerts', exact: true })).toHaveCount(0);
+});

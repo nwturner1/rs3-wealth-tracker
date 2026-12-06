@@ -360,22 +360,47 @@ test('sales survive backups and per-game reload; older portfolios restore an emp
   assert.equal(c.sales.length, 0);
 });
 
-test('sales history renders newest first, profit and ROI, and unknown cost clearly', () => {
-  const { context: c, elements } = setup([]);
+const elementText = element => descendants(element).map(node => node.textContent ?? '').join(' ');
+
+function setupSalesView(sales = [], items = []) {
+  const view = setup(items), { context: c, elements } = view;
   for (const id of ['salesRows', 'salesSummary', 'salesEmpty']) elements[id] = new Element('div');
   c.document.createElement = tag => new Element(tag);
   c.itemLabel = item => { const el = new Element('span'); el.textContent = item.name; return el; };
-  c.sales = [saleRecord({ name: 'Old hat' }), saleRecord({ saleId: 'sale-2', name: 'New hat', date: '2026-12-06T15:00:00.000Z', cost: null })];
+  c.queueBackup = () => {};
+  c.sales = structuredClone(sales);
   runInNewContext(section('function renderSales()', 'function renderHistory()'), c);
-  assert.equal(typeof c.renderSales, 'function');
   c.renderSales();
+  return {
+    ...view,
+    setRange(from = '', to = '') {
+      elements.salesFrom.value = from; elements.salesTo.value = to;
+      elements.salesFrom.onchange();
+    },
+    deleteButton: (index = 0) => descendants(elements.salesRows.children[index]).find(el => el.tag === 'button' && el.textContent === 'Delete')
+  };
+}
+
+function setupDatedSales() {
+  return setupSalesView([
+    saleRecord({ saleId: 'before', name: 'Before', date: new Date(2026, 11, 4, 23, 59, 59).toISOString() }),
+    saleRecord({ saleId: 'start', name: 'Start', date: new Date(2026, 11, 5, 0, 0, 0).toISOString(), quantity: 1 }),
+    saleRecord({ saleId: 'end', name: 'End', date: new Date(2026, 11, 5, 23, 59, 59, 999).toISOString(), quantity: 1, price: 150, cost: 100 }),
+    saleRecord({ saleId: 'after', name: 'After', date: new Date(2026, 11, 6, 0, 0, 0).toISOString() })
+  ]);
+}
+
+test('sales history renders newest first, profit and ROI, and unknown cost clearly', () => {
+  const { context: c, elements } = setupSalesView([
+    saleRecord({ name: 'Old hat' }),
+    saleRecord({ saleId: 'sale-2', name: 'New hat', date: '2026-12-06T15:00:00.000Z', cost: null })
+  ]);
   assert.equal(elements.salesRows.children.length, 2);
-  const text = el => descendants(el).map(node => node.textContent ?? '').join(' ');
-  assert.match(text(elements.salesRows.children[0]), /New hat/);
-  assert.ok(text(elements.salesRows.children[0]).includes('2 \u00d7 120 GP/item \u00b7 Invested'));
-  assert.match(text(elements.salesRows.children[0]), /Unknown/);
-  assert.match(text(elements.salesRows.children[1]), /50\.0%/);
-  assert.match(text(elements.salesSummary), /80 GP/);
+  assert.match(elementText(elements.salesRows.children[0]), /New hat/);
+  assert.ok(elementText(elements.salesRows.children[0]).includes('2 \u00d7 120 GP/item \u00b7 Invested'));
+  assert.match(elementText(elements.salesRows.children[0]), /Unknown/);
+  assert.match(elementText(elements.salesRows.children[1]), /50\.0%/);
+  assert.match(elementText(elements.salesSummary), /80 GP/);
   c.sales = [];
   c.renderSales();
   assert.equal(elements.salesRows.children.length, 0);
@@ -383,80 +408,104 @@ test('sales history renders newest first, profit and ROI, and unknown cost clear
 });
 
 test('deleting a sale requires confirmation and persists only the selected history change', () => {
-  const { context: c, elements, storage } = setup([hat(), coins(50)]);
-  for (const id of ['salesRows', 'salesSummary', 'salesEmpty']) elements[id] = new Element('div');
-  c.document.createElement = tag => new Element(tag);
-  c.itemLabel = () => new Element('span');
-  c.queueBackup = () => {};
   const first = saleRecord(), second = saleRecord({ saleId: 'sale-2', date: '2026-12-06T15:00:00.000Z', price: 200 });
-  c.sales = [first, second];
+  const { context: c, elements, storage, deleteButton } = setupSalesView([first, second], [hat(), coins(50)]);
   const holdings = JSON.stringify(c.holdings);
-  runInNewContext(section('function renderSales()', 'function renderHistory()'), c);
-  c.renderSales();
-  const button = () => descendants(elements.salesRows.children[0]).find(el => el.tag === 'button' && el.textContent === 'Delete');
-  assert.ok(button(), 'each sale has a Delete control');
   let prompt = '';
   c.confirm = message => { prompt = message; return false; };
-  button().onclick();
+  deleteButton().onclick();
   assert.match(prompt, /Hat/);
   assert.equal(c.sales.length, 2);
   assert.equal(storage.size, 0);
   c.confirm = () => true;
-  button().onclick();
+  deleteButton().onclick();
   assert.equal(c.sales.length, 1);
   assert.equal(c.sales[0].saleId, first.saleId);
   assert.equal(JSON.parse(storage.get('rs3-sales'))[0].saleId, first.saleId);
   assert.equal(JSON.stringify(c.holdings), holdings);
   assert.equal(elements.salesRows.children.length, 1);
   assert.equal(portfolio.salesSummary(c.sales).profit, 80);
-  button().onclick();
+  deleteButton().onclick();
   assert.equal(c.sales.length, 0);
   assert.equal(elements.salesEmpty.hidden, false);
   assert.equal(storage.get('rs3-sales'), '[]');
 });
 
-test('date filters include both local day boundaries and update totals without changing saved sales', () => {
-  const { context: c, elements, storage } = setup([]);
-  for (const id of ['salesRows', 'salesSummary', 'salesEmpty']) elements[id] = new Element('div');
-  c.document.createElement = tag => new Element(tag);
-  c.itemLabel = item => { const el = new Element('span'); el.textContent = item.name; return el; };
-  c.sales = [
-    saleRecord({ saleId: 'before', name: 'Before', date: new Date(2026, 11, 4, 23, 59, 59).toISOString() }),
-    saleRecord({ saleId: 'start', name: 'Start', date: new Date(2026, 11, 5, 0, 0, 0).toISOString(), quantity: 1 }),
-    saleRecord({ saleId: 'end', name: 'End', date: new Date(2026, 11, 5, 23, 59, 59, 999).toISOString(), quantity: 1, price: 150, cost: 100 }),
-    saleRecord({ saleId: 'after', name: 'After', date: new Date(2026, 11, 6, 0, 0, 0).toISOString() })
-  ];
-  runInNewContext(section('function renderSales()', 'function renderHistory()'), c);
-  elements.salesFrom.value = elements.salesTo.value = '2026-12-05';
-  c.renderSales();
+test('date filters include both local day boundaries and update only displayed totals', () => {
+  const { context: c, elements, storage, setRange } = setupDatedSales();
+  setRange('2026-12-05', '2026-12-05');
   assert.equal(elements.salesRows.children.length, 2);
-  const text = el => descendants(el).map(node => node.textContent ?? '').join(' ');
-  assert.match(text(elements.salesRows.children[0]), /End/);
-  assert.match(text(elements.salesRows.children[1]), /Start/);
-  assert.match(text(elements.salesSummary), /\+90 GP/);
-  assert.match(text(elements.salesSummary), /270 GP/);
-  assert.match(text(elements.salesSummary), /50\.0%/);
+  assert.match(elementText(elements.salesRows.children[0]), /End/);
+  assert.match(elementText(elements.salesRows.children[1]), /Start/);
+  assert.match(elementText(elements.salesSummary), /\+90 GP/);
+  assert.match(elementText(elements.salesSummary), /270 GP/);
+  assert.match(elementText(elements.salesSummary), /50\.0%/);
   assert.equal(c.sales.length, 4);
   assert.equal(storage.size, 0);
-  elements.salesTo.value = '';
+});
+
+test('From alone includes all sales on and after that local date', () => {
+  const { elements, setRange } = setupDatedSales();
+  setRange('2026-12-05');
+  assert.equal(elements.salesRows.children.length, 3);
+  assert.match(elementText(elements.salesRows), /Start/);
+  assert.doesNotMatch(elementText(elements.salesRows), /Before/);
+});
+
+test('To alone includes all sales through the end of that local date', () => {
+  const { elements } = setupDatedSales();
+  elements.salesTo.value = '2026-12-05';
   elements.salesTo.onchange();
   assert.equal(elements.salesRows.children.length, 3);
-  elements.salesFrom.value = ''; elements.salesTo.value = '2026-12-05';
-  elements.salesFrom.onchange();
-  assert.equal(elements.salesRows.children.length, 3);
+  assert.match(elementText(elements.salesRows), /End/);
+  assert.doesNotMatch(elementText(elements.salesRows), /After/);
+});
+
+test('Reset clears both date fields and restores the complete sales history', () => {
+  const { elements, setRange } = setupDatedSales();
+  setRange('2026-12-05', '2026-12-05');
   elements.clearSalesFilter.onclick();
   assert.equal(elements.salesFrom.value, '');
   assert.equal(elements.salesTo.value, '');
   assert.equal(elements.salesRows.children.length, 4);
-  elements.salesFrom.value = '2027-01-01';
-  elements.salesFrom.onchange();
+  assert.match(elementText(elements.salesSummary), /\+250 GP/);
+});
+
+test('a date range with no matching sales shows the empty state and hides totals', () => {
+  const { elements, setRange } = setupDatedSales();
+  setRange('2027-01-01');
   assert.equal(elements.salesRows.children.length, 0);
   assert.equal(elements.salesSummary.hidden, true);
   assert.equal(elements.salesEmpty.hidden, false);
   assert.match(elements.salesEmpty.textContent, /date range/);
-  elements.salesTo.value = '2026-01-01';
-  elements.salesTo.onchange();
+});
+
+test('a reversed date range shows validation and recovers when corrected', () => {
+  const { elements, setRange } = setupDatedSales();
+  setRange('2026-12-06', '2026-12-05');
   assert.equal(elements.salesRangeStatus.hidden, false);
   assert.match(elements.salesRangeStatus.textContent, /end date/i);
   assert.equal(elements.salesEmpty.hidden, true);
+  assert.equal(elements.salesSummary.hidden, true);
+  assert.equal(elements.salesRows.children.length, 0);
+  setRange('2026-12-05', '2026-12-05');
+  assert.equal(elements.salesRangeStatus.hidden, true);
+  assert.equal(elements.salesSummary.hidden, false);
+  assert.equal(elements.salesRows.children.length, 2);
+});
+
+test('deleting a filtered sale preserves hidden sales and updates filtered totals', () => {
+  const { context: c, elements, storage, setRange, deleteButton } = setupDatedSales();
+  setRange('2026-12-05', '2026-12-05');
+  c.confirm = () => true;
+  deleteButton().onclick();
+  assert.deepEqual(Array.from(c.sales, sale => sale.saleId), ['before', 'start', 'after']);
+  assert.deepEqual(JSON.parse(storage.get('rs3-sales')).map(sale => sale.saleId), ['before', 'start', 'after']);
+  assert.equal(elements.salesRows.children.length, 1);
+  assert.match(elementText(elements.salesRows), /Start/);
+  assert.match(elementText(elements.salesSummary), /\+40 GP/);
+  assert.match(elementText(elements.salesSummary), /120 GP/);
+  assert.match(elementText(elements.salesSummary), /50\.0%/);
+  assert.equal(elements.salesFrom.value, '2026-12-05');
+  assert.equal(elements.salesTo.value, '2026-12-05');
 });
