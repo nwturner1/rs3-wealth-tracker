@@ -1,7 +1,8 @@
 import { createOneDriveAuth } from './onedrive-auth.js?v=93';
 import { createOneDriveProvider } from './onedrive-provider.js?v=99';
-import { createCloudBackup } from './cloud-backup.js?v=99';
+import { createCloudBackup } from './cloud-backup.js?v=101';
 import { setBackupClearLock } from './backup-controls.js?v=93';
+import { sameBackupEdits } from './backup-autosave.js?v=101';
 
 export function setupOneDriveBackup({ serialize, validate, restore, isEditing = () => false }) {
   const $ = id => document.getElementById(id);
@@ -38,7 +39,7 @@ export function setupOneDriveBackup({ serialize, validate, restore, isEditing = 
   auth = createOneDriveAuth({ isEditing, beforeRedirect: rememberView,
     onState(state) { authState = state; if (starting) overlay(state.status === 'restoring'); render(); } });
   const provider = createOneDriveProvider({ getToken: () => auth.getToken() });
-  engine = createCloudBackup({ provider, serialize, validate,
+  engine = createCloudBackup({ provider, serialize, validate, sameEdits: sameBackupEdits, canAutoRestore: () => !isEditing(),
     restore(text) {
       if (isEditing()) throw Error('Finish editing before restoring a backup.');
       return restore(text);
@@ -100,6 +101,7 @@ export function setupOneDriveBackup({ serialize, validate, restore, isEditing = 
   window.addEventListener('offline', () => { if (cloudState.enabled) engine.queue(); });
   window.addEventListener('focus', resume);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
+  document.addEventListener('close', () => queueMicrotask(() => { if (engine.getState().restoreDeferred && !isEditing()) resume(); }), true);
   render();
   return {
     queue() { if (published) engine.queue(); },
@@ -107,7 +109,11 @@ export function setupOneDriveBackup({ serialize, validate, restore, isEditing = 
       if (!published) return;
       starting = true;
       if (auth.isEnabled() && navigator.onLine) overlay(true);
-      try { await auth.start(); await attach(); }
+      try {
+        await auth.start(); await attach();
+        const state = engine.getState();
+        if (authState.status === 'connected' && (!state.retryAt || state.retryAt <= Date.now())) await engine.sync();
+      }
       catch { authState = { status: 'reconnect' }; }
       finally { starting = false; overlay(false); restoreView(); render(); }
     }

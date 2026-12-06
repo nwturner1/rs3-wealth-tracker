@@ -22,6 +22,26 @@ export function backupPortfolios(backup){
   return portfolios;
 }
 
+// Compare user data independently of automatic prices and generated wealth snapshots.
+export function backupEditSignature(text){
+  if(text===null)return null;
+  const portfolios=backupPortfolios(JSON.parse(text));
+  const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'
+    ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+  const comparable=Object.fromEntries(Object.entries(portfolios).map(([game,portfolio])=>{
+    const {history,...data}=portfolio;
+    return [game,{...data,holdings:data.holdings.map(item=>{
+      if(!item.automatic)return item;
+      const {unit,tradeTime,method,...holding}=item;
+      return holding;
+    })}];
+  }));
+  return JSON.stringify(canonical(comparable));
+}
+export function sameBackupEdits(left,right){
+  try{return backupEditSignature(left)===backupEditSignature(right);}catch{return false;}
+}
+
 export async function pickBackupFile(openPicker){
   const [handle]=await openPicker(backupPickerOptions);
   return handle?handle.getFile():null;
@@ -54,7 +74,7 @@ async function checksum(text){
   return Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
-export function setupBackupAutosave({serialize,restore,previewFile}){
+export function setupBackupAutosave({serialize,restore,previewFile,canAutoRestore=()=>true}){
   const panel=document.getElementById('backupAutosave');
   if(!panel||(!previewFile&&typeof window.showSaveFilePicker!=='function')||!window.indexedDB||!window.crypto?.subtle)return ()=>{};
 
@@ -68,6 +88,8 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
   panel.hidden=false;
 
   let link=null,busy=false,queued=false,conflict=false,permissionNeeded=false;
+  const startupText=serialize();
+  const editHash=async text=>text===null?null:checksum(backupEditSignature(text));
   const transaction=backupStore(previewFile?'rs3-preview-backup-settings':'rs3-backup-settings');
   const tell=text=>{message.textContent=text;};
   const read=async handle=>(await handle.getFile()).text();
@@ -83,7 +105,7 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
     for(const button of [choose,resume,restoreFile,stop])button.disabled=busy;
   }
   async function remember(record){
-    const saved=previewFile&&record?{hash:record.hash}:record;
+    const saved=previewFile&&record?{hash:record.hash,editHash:record.editHash}:record;
     await transaction('readwrite',store=>saved?store.put(saved,'backup'):store.delete('backup'));
     link=record;
   }
@@ -99,17 +121,32 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
   async function sync(){
     if(!link||!await checkPermission())return;
     const {handle,hash}=link;
+    const beforeRead=serialize();
     const existing=await read(handle),data=serialize();
-    if(data===null){
-      if(existing)changedOnDisk();
-      else if(previewFile)tell('Test autosave on · saves after you start a portfolio');
-      return;
-    }
     const existingHash=await checksum(existing);
     if(existing===data){
-      if(hash!==existingHash)await remember({handle,hash:existingHash});
+      if(hash!==existingHash||!link.editHash)await remember({handle,hash:existingHash,editHash:await editHash(data)});
       conflict=false;
       tell('Autosave on · '+handle.name);
+      return;
+    }
+    if(existingHash!==hash&&existing!==''){
+      let clean=data===null;
+      if(link.editHash)clean=await editHash(data)===link.editHash;
+      else if(hash&&startupText!==null&&await checksum(startupText)===hash)clean=sameBackupEdits(data,startupText);
+      if(!clean||!sameBackupEdits(serialize(),beforeRead)){changedOnDisk();return;}
+      if(!canAutoRestore()){tell('A newer backup is available. Finish editing to restore it automatically.');return;}
+      // Recheck after hashing and before replacing any local data.
+      if(!sameBackupEdits(serialize(),data)){changedOnDisk();return;}
+      let applied;
+      try{applied=restore(existing);}catch{changedOnDisk();tell('Autosave paused. The shared file could not be restored.');return;}
+      await remember({handle,hash:existingHash,editHash:await editHash(typeof applied==='string'?applied:existing)});
+      conflict=false;
+      tell('Newer shared backup restored automatically · autosave on');
+      return;
+    }
+    if(data===null){
+      if(previewFile)tell('Test autosave on · saves after you start a portfolio');
       return;
     }
     if(existingHash!==hash){changedOnDisk();return;}
@@ -128,7 +165,7 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
       await stream.abort().catch(()=>{});
       throw error;
     }
-    await remember({handle,hash:dataHash});
+    await remember({handle,hash:dataHash,editHash:await editHash(data)});
     conflict=false;
     tell('Backup saved · '+handle.name);
   }
@@ -174,8 +211,9 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
     const {handle}=link;
     const text=await read(handle);
     const hash=await checksum(text);
-    try{restore(text);}catch{tell('The file is not a valid portfolio backup.');return;}
-    await remember({handle,hash});
+    let applied;
+    try{applied=restore(text);}catch{tell('The file is not a valid portfolio backup.');return;}
+    await remember({handle,hash,editHash:await editHash(typeof applied==='string'?applied:text)});
     conflict=false;
     tell(previewFile?'Test backup restored · autosave on':'Shared backup restored · autosave on');
   });
@@ -187,9 +225,10 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
   });
   window.addEventListener('focus',()=>{if(link)queue();});
   document.addEventListener('visibilitychange',()=>{if(link&&!document.hidden)queue();});
+  document.addEventListener('close',()=>{if(link)queue();},true);
   run(async()=>{
     const saved=await transaction('readonly',store=>store.get('backup'));
-    if(saved)link=previewFile?{handle:await previewFile(),hash:saved.hash}:saved;
+    if(saved)link=previewFile?{handle:await previewFile(),hash:saved.hash,editHash:saved.editHash}:saved;
     if(link)await sync();
   });
   return queue;

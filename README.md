@@ -27,7 +27,9 @@ Your portfolio is saved in your browser. Use **Settings** to save or restore a b
 
 **For browsers without local file autosave, particularly mobile browsers, use optional direct OneDrive autosave.** Choose **Settings → Backup → OneDrive autosave → Connect OneDrive** and sign in with a personal Microsoft account. Edits save on this device first, and pending backups survive offline use. Keep or reopen the app online to finish uploads. A closed or suspended mobile app cannot upload in the background. Settings shows pending changes, errors and the last successful backup, with reconnect and retry controls when needed.
 
-Direct OneDrive autosave stores its backup in the application's OneDrive **Apps** folder. To share that backup with desktop file autosave, select that same file in your locally synced OneDrive folder. A backup saved elsewhere is a separate file. Restore the latest backup before editing on another device and allow OneDrive to finish syncing. A different cloud backup pauses automatic uploads until you explicitly restore it.
+Direct OneDrive autosave stores its backup in the application's OneDrive **Apps** folder. To share that backup with desktop file autosave, select that same file in your locally synced OneDrive folder. A backup saved elsewhere is a separate file. Allow OneDrive to finish syncing before switching devices.
+
+Once connected or linked, opening or returning to the app checks for changes in that backup. A changed backup restores automatically when this device has no unsynced user edits. Automatic price refreshes and wealth snapshots do not prevent this. Active edit dialogs defer restoration until they close. An empty device can adopt an existing backup on its first connection. If both devices have different unsynced edits, or a populated device has never synced with that backup, the app keeps the conflict and manual restore controls.
 
 Manual **Download a copy** and **Choose file** import remain available with either method. **Clear all items** is disabled while either autosave method is enabled.
 

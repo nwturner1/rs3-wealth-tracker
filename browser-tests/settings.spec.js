@@ -231,6 +231,26 @@ test('autosave writes the linked backup and saves later changes', async ({ page,
   await expect(page.locator('#autoBackupStatus')).toContainText('Autosave on');
 });
 
+test('file autosave automatically adopts a valid external change on return and reload', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File handles require Chromium.');
+  await page.goto('/');
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable test autosave', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
+  const change = quantity => page.evaluate(async quantity => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
+    const backup = JSON.parse(await (await handle.getFile()).text());
+    backup.portfolios.rs3.holdings = [{ id: 995, name: 'Coins', category: 3, quantity, unit: 1, automatic: false }];
+    const writer = await handle.createWritable(); await writer.write(JSON.stringify(backup)); await writer.close();
+  }, quantity);
+  const quantity = () => page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings'))[0]?.quantity);
+  await change(70); await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(quantity).toBe(70);
+  await expect(page.locator('#autoBackupStatus')).not.toContainText(/paused|could not/i);
+  await change(80); await page.reload();
+  await expect.poll(quantity).toBe(80);
+});
+
 test('Clear all items stays disabled until linked autosave is turned off', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'File-handle permission checks are available in Chromium.');
   await page.goto('/');

@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { backupPickerOptions, backupPortfolios, pickBackupFile, usesSharedBackup } from '../backup-autosave.js';
+import { backupPickerOptions, backupPortfolios, backupEditSignature, pickBackupFile, usesSharedBackup } from '../backup-autosave.js';
+
+test('backup comparison ignores generated quotes/history but preserves user edits and ordering', () => {
+  const backup = { portfolios: { rs3: { holdings: [{ id: 1, quantity: 2, automatic: true, unit: 10, tradeTime: 1, method: 'Midpoint' }], history: [{ date: '2026-12-01', value: 20 }], sales: [] } } };
+  const signature = value => backupEditSignature(JSON.stringify(value));
+  const refreshed = structuredClone(backup);
+  Object.assign(refreshed.portfolios.rs3.holdings[0], { unit: 100, tradeTime: 2, method: 'Last known price' });
+  refreshed.portfolios.rs3.history.push({ date: '2026-12-02', value: 200 });
+  assert.equal(signature(backup), signature(refreshed));
+  refreshed.portfolios.rs3.holdings[0].quantity = 3;
+  assert.notEqual(signature(backup), signature(refreshed));
+  const manual = structuredClone(backup); manual.portfolios.rs3.holdings[0].automatic = false;
+  const edited = structuredClone(manual); edited.portfolios.rs3.holdings[0].unit = 11;
+  assert.notEqual(signature(manual), signature(edited));
+  const sale = structuredClone(backup); sale.portfolios.rs3.sales.push({ quantity: 1 });
+  assert.notEqual(signature(backup), signature(sale));
+});
 
 test('shared backup writes are enabled only for the published tracker', () => {
   assert.equal(usesSharedBackup(new URL('https://nwturner1.github.io/rs3-wealth-tracker/')), true);

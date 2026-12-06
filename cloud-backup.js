@@ -2,6 +2,7 @@
 export function createCloudBackup({ provider, storage = globalThis.localStorage,
   key = 'rs3-cloud-backup-onedrive', serialize, validate, restore, onState = () => {},
   online = () => globalThis.navigator?.onLine !== false, now = Date.now,
+  sameEdits = (left, right) => left === right, canAutoRestore = () => true,
   setTimer = setTimeout, clearTimer = clearTimeout, debounceMs = 1500 } = {}) {
   let saved = {};
   try { saved = JSON.parse(storage.getItem(key) || '{}') || {}; } catch { /* No usable previous queue. */ }
@@ -16,7 +17,7 @@ export function createCloudBackup({ provider, storage = globalThis.localStorage,
     failures: Number(saved.failures) || 0,
   };
   let status = !data.enabled ? 'off' : data.pending !== null ? (online() ? 'pending' : 'offline') : 'synced';
-  let message = '', generation = 0, timer = null, active = null, blocked = false, attached = false, restoring = false;
+  let message = '', generation = 0, timer = null, active = null, blocked = false, attached = false, restoring = false, restoreDeferred = false;
   const sameVersion = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   // Keep the original text as well: hash collisions must never authorize overwriting.
   function hash(text) {
@@ -24,10 +25,10 @@ export function createCloudBackup({ provider, storage = globalThis.localStorage,
     for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
     return (h >>> 0).toString(16);
   }
-  const baselineFor = remote => ({ hash: hash(remote.text), text: remote.text, version: remote.version });
+  const baselineFor = (remote, localText = remote.text) => ({ hash: hash(remote.text), text: remote.text, version: remote.version, localText });
   const persist = () => storage.setItem(key, JSON.stringify(data));
   const getState = () => ({ status, enabled: data.enabled, accountId: data.accountId,
-    pending: data.pending !== null, lastSuccess: data.lastSuccess, retryAt: data.retryAt, message });
+    pending: data.pending !== null, lastSuccess: data.lastSuccess, retryAt: data.retryAt, restoreDeferred, message });
   function emit(next = status, detail = '') {
     status = next; message = detail;
     try { onState(getState()); } catch { /* UI observers cannot invalidate durable writes. */ }
@@ -36,7 +37,7 @@ export function createCloudBackup({ provider, storage = globalThis.localStorage,
   function cancelTimer() { if (timer !== null) clearTimer(timer); timer = null; }
   function schedule(delay) {
     cancelTimer();
-    if (!data.enabled || !attached || !data.accountId || blocked || !online() || data.pending === null) return;
+    if (!data.enabled || !attached || !data.accountId || blocked || !online()) return;
     const session = generation;
     timer = setTimer(() => { timer = null; if (session === generation) return sync(); }, Math.max(0, delay));
   }
@@ -124,20 +125,48 @@ export function createCloudBackup({ provider, storage = globalThis.localStorage,
   function sync() {
     cancelTimer();
     if (active) return active;
-    if (!data.enabled || !attached || !data.accountId || blocked || restoring || data.pending === null) return Promise.resolve(getState());
+    if (!data.enabled || !attached || !data.accountId || blocked || restoring) return Promise.resolve(getState());
     if (!online()) return Promise.resolve(emit('offline', 'Backup is pending until this device is online.'));
     const session = generation, pending = data.pending;
     const current = () => session === generation && data.enabled && !blocked;
+    restoreDeferred = false;
     emit('syncing');
     const work = (async () => {
       try {
-        check(pending);
+        if (pending !== null) check(pending);
+        const localBefore = serialize();
         const remote = await provider.read();
         if (!current()) return;
         if (remote.text !== null) check(remote.text);
         const base = data.baseline;
         const recoveredAttempt = remote.text !== null && remote.text === data.attempted?.text
           && data.attempted?.accountId === data.accountId;
+        const remoteChanged = remote.text !== null && (!base || remote.text !== base.text || !sameVersion(remote.version, base.version));
+        if (remoteChanged && remote.text !== pending && !recoveredAttempt) {
+          const clean = base ? sameEdits(localBefore, base.localText ?? base.text) : localBefore === null && pending === null;
+          if (clean && sameEdits(serialize(), localBefore)) {
+            if (!canAutoRestore()) { restoreDeferred = true; emit(data.pending === null ? 'synced' : 'pending', 'A newer backup is available. Finish editing to restore it automatically.'); return; }
+            restoring = true;
+            const applied = await restore(remote.text);
+            if (!current()) return;
+            const expected = typeof applied === 'string' ? applied : remote.text;
+            const latest = serialize();
+            // Restore has already applied. Retain its baseline if persisting the
+            // completed state fails, while keeping pending data until it succeeds.
+            data.baseline = baselineFor(remote, expected);
+            const completed = { ...data, attempted: null,
+              pending: sameEdits(latest, expected) ? null : latest, lastSuccess: now(), retryAt: null, failures: 0 };
+            storage.setItem(key, JSON.stringify(completed)); data = completed;
+            emit(data.pending === null ? 'synced' : 'pending', 'Newer OneDrive backup restored automatically.');
+            if (data.pending !== null) schedule(debounceMs);
+            return;
+          }
+          throw Object.assign(Error('Local and remote changed'), { code: 'conflict' });
+        }
+        if (pending === null) {
+          if (base && remote.text === null) throw Object.assign(Error('Remote disappeared'), { code: 'conflict' });
+          emit('synced'); return;
+        }
         if (base && remote.text !== pending && !recoveredAttempt) {
           if (remote.text === null || remote.text !== base.text || hash(remote.text) !== base.hash || !sameVersion(remote.version, base.version)) {
             throw Object.assign(Error('Remote changed'), { code: 'conflict' });
@@ -167,6 +196,7 @@ export function createCloudBackup({ provider, storage = globalThis.localStorage,
         emit(data.pending === null ? 'synced' : 'pending');
         if (data.pending !== null) schedule(debounceMs);
       } catch (error) { failure(error, session); }
+      finally { if (session === generation) restoring = false; }
     })();
     active = work.finally(() => { if (session === generation) active = null; });
     return active;
@@ -190,9 +220,9 @@ export function createCloudBackup({ provider, storage = globalThis.localStorage,
       check(remote.text);
       // Do not replace local edits made while the download was in flight.
       if (data.pending !== captured) return emit('conflict', 'Local data changed during restore. Try restoring again.');
-      await restore(remote.text);
+      const applied = await restore(remote.text);
       if (session !== generation) return getState();
-      data.baseline = baselineFor(remote);
+      data.baseline = baselineFor(remote, typeof applied === 'string' ? applied : remote.text);
       const completed = { ...data,
         attempted: null,
         pending: data.pending === captured || data.pending === remote.text ? null : data.pending,
@@ -205,7 +235,7 @@ export function createCloudBackup({ provider, storage = globalThis.localStorage,
     return getState();
   }
   function disconnect() {
-    generation++; cancelTimer(); active = null; blocked = false; attached = false; restoring = false;
+    generation++; cancelTimer(); active = null; blocked = false; attached = false; restoring = false; restoreDeferred = false;
     data.enabled = false; data.retryAt = null;
     try { persist(); } catch { return emit('error', 'Unable to save backup settings on this device.'); }
     return emit('off');

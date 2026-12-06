@@ -3,6 +3,7 @@ import { openOneDrive } from './onedrive-fixture.js';
 
 const nav = page => page.getByRole('navigation', { name: 'Views' });
 const state = page => page.evaluate(() => JSON.parse(localStorage.getItem('rs3-cloud-backup-onedrive')));
+const coins = page => page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings'))?.[0]?.quantity);
 async function connect(page) {
   await nav(page).getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Connect OneDrive', exact: true }).click();
@@ -13,6 +14,45 @@ async function editCoins(page, quantity) {
   await page.getByRole('dialog').getByLabel('Quantity', { exact: true }).fill(String(quantity));
   await page.getByRole('dialog').getByRole('button', { name: 'Save changes', exact: true }).click();
 }
+
+test('switching back restores newer cloud data on reload and foreground without uploading the old portfolio', async ({ page, previewURL }) => {
+  const cloud = await openOneDrive(page, previewURL);
+  await connect(page); await expect.poll(() => cloud.writes).toBe(1);
+  const update = quantity => { const backup = JSON.parse(cloud.remote); backup.portfolios.rs3.holdings[0].quantity = quantity; cloud.remote = JSON.stringify(backup); cloud.revision++; };
+  update(70); await page.reload();
+  await expect.poll(() => coins(page)).toBe(70);
+  expect(cloud.writes).toBe(1);
+  update(80); await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => coins(page)).toBe(80);
+  expect(cloud.writes).toBe(1);
+});
+
+test('a first empty device restores cloud data even if its example finishes loading later', async ({ page, previewURL }) => {
+  let release; const exampleGate = new Promise(resolve => { release = resolve; });
+  const remote = JSON.stringify({ portfolios: { rs3: { holdings: [{ id: 995, name: 'Coins', quantity: 70, unit: 1, category: 3 }] } } });
+  const cloud = await openOneDrive(page, previewURL, { remote, connected: true, exampleOnly: true, exampleGate });
+  await expect.poll(() => coins(page)).toBe(70);
+  release();
+  await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('#exampleNotice')).toBeHidden();
+  expect(await coins(page)).toBe(70);
+  expect(cloud.writes).toBe(0);
+});
+
+test('a cloud change waits for a draft to close before restoring automatically', async ({ page, previewURL }) => {
+  const cloud = await openOneDrive(page, previewURL);
+  await connect(page); await expect.poll(() => cloud.writes).toBe(1);
+  await openHoldings(page); await editItem(page, 'Coins');
+  await page.getByRole('dialog').getByLabel('Quantity', { exact: true }).fill('99');
+  const remote = JSON.parse(cloud.remote); remote.portfolios.rs3.holdings[0].quantity = 70;
+  cloud.remote = JSON.stringify(remote); cloud.revision++;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#oneDriveStatus')).toContainText('Finish editing');
+  expect(await coins(page)).toBe(10);
+  await expect(page.getByRole('dialog').getByLabel('Quantity', { exact: true })).toHaveValue('99');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect.poll(() => coins(page)).toBe(70);
+});
 
 test('opt-in cloud backup keeps the JSON format, debounces edits and protects Clear with both providers', async ({ page, previewURL, browserName }) => {
   const cloud = await openOneDrive(page, previewURL);

@@ -8,7 +8,7 @@ Browser downloads use selected `@microsoft.graph.downloadUrl` metadata instead o
 
 Each request, including response consumption, has a 30-second abort deadline. Incoming and outgoing backups are limited to 10 MiB of UTF-8 bytes. Metadata responses are limited to 64 KiB. Incoming streams are bounded even without Content-Length. JSON backup validation belongs to the queue/caller, not this transport.
 
-409/412 and disappearance of an expected version map to `conflict`. Graph 401/403 map to `auth_required`. 429/5xx, network failures, timeouts, and expired anonymous download links map to `transient`. The provider converts Retry-After seconds or an HTTP date into a `retryAfter` delay in milliseconds, with a 1000 ms fallback. The transport does not automatically repeat an uncertain write. The queue re-reads on its next attempt.
+409/412 and disappearance of an expected version map to `conflict`. Graph 401/403 map to `auth_required`. 429/5xx, network failures, timeouts, and expired anonymous download links map to `transient`. The provider converts Retry-After seconds or an HTTP date into a `retryAfter` delay in milliseconds, with a 1000 ms fallback. The transport does not automatically repeat an uncertain write. The queue re-reads on its next attempt. It also reads on startup and foreground checks without requiring pending uploads, allowing a clean device to adopt changed remote content. User-edit comparison and the editing guard belong to the queue and app adapter, not this transport.
 
 ## Primary documentation checked December 6, 2026
 

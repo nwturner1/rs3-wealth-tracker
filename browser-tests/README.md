@@ -10,7 +10,7 @@ To regenerate the manifest's example-portfolio images, run `node browser-tests/c
 
 Responsive workflow tests cover search → details → final add, cancel/validation, keyboard focus and reorder, pricing refresh during a draft, sale/undo, game separation, and small viewports. Offline editor checks run with real service workers in Chromium. File autosave checks are Chromium-only.
 
-OneDrive workflow tests mock MSAL and Graph responses, including missing download URLs resolved by file ID. A separate smoke test initializes the actual bundled MSAL SDK. These checks do not exercise a real Microsoft account or prove service-side conditional writes. See the [live OneDrive test checklist](../docs/onedrive.md#manual-live-testing) for those checks.
+OneDrive workflow tests mock MSAL and Graph responses, including missing download URLs resolved by file ID. Device-switch checks cover automatic restoration on reload and foreground, empty-device adoption, late example loading, and draft deferral. Linked file-autosave checks also cover external changes on return and reload. A separate smoke test initializes the actual bundled MSAL SDK. These checks do not exercise a real Microsoft account or prove service-side conditional writes. See the [live OneDrive test checklist](../docs/onedrive.md#manual-live-testing) for those checks.
 
 Run `node browser-tests/capture-responsive.mjs` to capture Dashboard, Trading's three views, History, and the shared editor at 390px, 768px, and 1280px in both light and dark themes. Images are written to the ignored `test-results/layouts/` directory. Keyboard resizing is simulated through the visual viewport API. Hardware keyboard and actual iPhone testing remain separate checks.
 

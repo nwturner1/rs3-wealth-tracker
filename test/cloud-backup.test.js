@@ -81,6 +81,83 @@ test('first connection never overwrites a different remote backup', async () => 
   assert.equal(a.getState().status, 'conflict'); assert.equal(a.getState().pending, true); assert.equal(f.writes.length, 0);
 });
 
+test('a clean device automatically restores a changed backup even without a pending upload', async () => {
+  const f = fixture(); const a = f.make(); a.enable(); a.attach('A'); await a.sync();
+  f.remote({ text: '{"value":9}', version: { id: 'file', eTag: 'new' } });
+  await a.sync();
+  assert.equal(f.local(), '{"value":9}');
+  assert.equal(a.getState().pending, false);
+  assert.equal(a.getState().status, 'synced');
+  assert.equal(f.writes.length, 1);
+});
+
+test('a derived-only queued update does not prevent automatic restore', async () => {
+  const f = fixture();
+  f.options.sameEdits = (a, b) => a === null || b === null ? a === b : JSON.parse(a).value === JSON.parse(b).value;
+  const a = f.make(); a.enable(); a.attach('A'); await a.sync();
+  f.setLocal('{"value":1,"quote":2}'); a.queue();
+  f.remote({ text: '{"value":9}', version: { id: 'file', eTag: 'new' } });
+  await a.sync(); assert.equal(f.local(), '{"value":9}'); assert.equal(a.getState().pending, false);
+});
+
+test('an edit made while automatic restore finishes stays pending', async () => {
+  const f = fixture(); let release;
+  f.options.restore = async text => { f.setLocal(text); await new Promise(resolve => { release = resolve; }); return text; };
+  const a = f.make(); a.enable(); a.attach('A'); await a.sync();
+  f.remote({ text: '{"value":9}', version: { id: 'file', eTag: 'new' } });
+  const running = a.sync(); await new Promise(setImmediate);
+  f.setLocal('{"value":10}'); a.queue(); release(); await running;
+  assert.equal(f.local(), '{"value":10}'); assert.equal(a.getState().pending, true);
+  await a.sync(); assert.equal(a.getState().pending, false);
+  assert.deepEqual(f.writes, ['{"value":1}', '{"value":10}']);
+});
+
+test('automatic restore recovers if its completed metadata fails to persist once', async () => {
+  const f = fixture(); let a, failCompletion = false;
+  const write = f.options.storage.setItem;
+  f.options.storage.setItem = (key, value) => {
+    if (failCompletion && JSON.parse(value).pending === null) { failCompletion = false; throw Error('Temporary storage error'); }
+    write(key, value);
+  };
+  f.options.restore = text => {
+    f.setLocal(JSON.stringify({ ...JSON.parse(text), normalized: true }));
+    a.queue(); failCompletion = true; return f.local();
+  };
+  a = f.make(); a.enable(); a.attach('A'); await a.sync();
+  f.remote({ text: '{"value":9}', version: { id: 'file', eTag: 'new' } });
+  await a.sync(); assert.equal(a.getState().status, 'error'); assert.equal(a.getState().pending, true);
+  await a.sync(); assert.equal(a.getState().status, 'synced'); assert.equal(a.getState().pending, false);
+  assert.equal(JSON.parse(f.local()).value, 9);
+});
+
+test('an old durable pending backup is not discarded when the serializer temporarily returns null', async () => {
+  const f = fixture(); const a = f.make(); a.enable(); a.attach('A');
+  f.setLocal(null); f.remote({ text: '{"value":9}', version: { id: 'file', eTag: 'new' } });
+  await a.sync();
+  assert.equal(a.getState().status, 'conflict'); assert.equal(a.getState().pending, true);
+});
+
+test('an empty new device adopts an existing backup, while populated unsynced devices conflict', async () => {
+  const f = fixture(); f.setLocal(null); f.remote({ text: '{"value":9}', version: { id: 'file', eTag: 'new' } });
+  const a = f.make(); a.enable(); a.attach('A'); await a.sync();
+  assert.equal(f.local(), '{"value":9}');
+  assert.equal(f.writes.length, 0);
+});
+
+test('automatic restore defers during a draft and does not replace edits made during a remote read', async () => {
+  const f = fixture(); let editing = true;
+  f.options.canAutoRestore = () => !editing;
+  const a = f.make(); a.enable(); a.attach('A'); await a.sync();
+  f.remote({ text: '{"value":9}', version: { id: 'file', eTag: 'new' } });
+  await a.sync(); assert.equal(f.local(), '{"value":1}'); assert.equal(a.getState().restoreDeferred, true);
+  editing = false;
+  let release; f.provider.read = () => new Promise(resolve => { release = resolve; });
+  const running = a.sync(); await new Promise(setImmediate);
+  f.setLocal('{"value":3}'); a.queue();
+  release({ text: '{"value":9}', version: { id: 'file', eTag: 'new' } }); await running;
+  assert.equal(f.local(), '{"value":3}'); assert.equal(a.getState().status, 'conflict');
+});
+
 test('conditional conflict preserves pending and a missing previously synced file conflicts', async () => {
   const f = fixture(); const a = f.make(); a.enable(); a.attach('A'); await a.sync();
   f.setLocal('{"value":2}'); a.queue(); const original = f.provider.write;

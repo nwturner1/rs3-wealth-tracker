@@ -30,12 +30,14 @@ export class PublicClientApplication {
   async clearCache() { localStorage.removeItem('test-msal-account'); }
 }`;
 
-export async function openOneDrive(page, previewURL, { remote = null, connected = false, failAuth = false, holdAuth = false, coreAccount = 'personal.test' } = {}) {
+export async function openOneDrive(page, previewURL, { remote = null, connected = false, failAuth = false, holdAuth = false, coreAccount = 'personal.test', exampleOnly = false, exampleGate = null } = {}) {
   const cloud = { remote, revision: 1, writes: 0, failWrites: 0, retrySeconds: 1, graphRequests: [], sdkLoads: 0, downloads: 0, readGate: null };
-  await page.addInitScript(({ connected, failAuth, holdAuth, coreAccount }) => {
+  await page.addInitScript(({ connected, failAuth, holdAuth, coreAccount, exampleOnly }) => {
     if (!localStorage.getItem('rs3-holdings')) {
-      localStorage.setItem('rs3-holdings', JSON.stringify([{ id: 995, name: 'Coins', category: 3, unit: 1, quantity: 10, automatic: false }]));
-      localStorage.setItem('rs3-flips', '[]');
+      if (!exampleOnly) {
+        localStorage.setItem('rs3-holdings', JSON.stringify([{ id: 995, name: 'Coins', category: 3, unit: 1, quantity: 10, automatic: false }]));
+        localStorage.setItem('rs3-flips', '[]');
+      }
       if (connected) {
         localStorage.setItem('rs3-onedrive-auth', JSON.stringify({ enabled: true, accountId: 'personal.test' }));
         localStorage.setItem('rs3-cloud-backup-onedrive', JSON.stringify({ enabled: true, accountId: coreAccount, pending: null }));
@@ -46,11 +48,12 @@ export async function openOneDrive(page, previewURL, { remote = null, connected 
     }
     Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => localStorage.getItem('test-offline') !== 'yes' });
     if ('FileSystemFileHandle' in window) window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('desktop-backup.json', { create: true });
-  }, { connected, failAuth, holdAuth, coreAccount });
+  }, { connected, failAuth, holdAuth, coreAccount, exampleOnly });
   await page.route('https://**/*', async route => {
     const request = route.request(), url = new URL(request.url());
     if (url.href.startsWith(origin)) {
       const relative = url.href.slice(origin.length);
+      if (relative === 'example-portfolio.json' && exampleGate) await exampleGate;
       if (relative === 'vendor/msal-browser.js') { cloud.sdkLoads++; return route.fulfill({ contentType: 'text/javascript', body: sdk }); }
       return route.fulfill({ response: await route.fetch({ url: previewURL + '/' + relative }) });
     }

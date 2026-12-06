@@ -1,7 +1,7 @@
-import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=93';
+import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=101';
 import { prepareAppUpdate } from './app-updates.js?v=55';
 import { openDialog, closeDialog } from './shared-dialog.js?v=96';
-import { setupOneDriveBackup } from './onedrive-backup.js?v=100';
+import { setupOneDriveBackup } from './onedrive-backup.js?v=101';
 import {
   INVESTMENTS, MAX_QUOTE_AGE, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts, marketValuation, marketWithFallbacks,
   ownedCategory, portfolioValues, readFlips, readPortfolio, readSales, recentTrades, reportedTrades, saleAmounts, saleValues, salesSummary, trackerGame, tradingCapital
@@ -951,9 +951,11 @@ const serializeBackup = () => {
   const portfolios = savedPortfolios();
   return portfolios.rs3 || portfolios.osrs ? JSON.stringify({ portfolios }, null, 2) : null;
 };
+const isBackupEditing = () => !!document.querySelector('.app-dialog[open],.holding.reorder-pressed,.holding.dragging') ||
+  !!document.activeElement?.matches('input,textarea,[contenteditable="true"]');
 const queueFileBackup = isPublishedTracker || previewFile
   ? setupBackupAutosave({
-    serialize: serializeBackup, restore: restoreBackup, previewFile
+    serialize: serializeBackup, restore: restoreBackup, previewFile, canAutoRestore: () => !isBackupEditing()
   })
   : () => { };
 const oneDriveBackup = setupOneDriveBackup({
@@ -962,8 +964,7 @@ const oneDriveBackup = setupOneDriveBackup({
     for (const [id, portfolio] of Object.entries(backupPortfolios(JSON.parse(text)))) validatePortfolio(portfolio, id);
   },
   restore: restoreBackup,
-  isEditing: () => !!document.querySelector('.app-dialog[open],.holding.reorder-pressed,.holding.dragging') ||
-    !!document.activeElement?.matches('input,textarea,[contenteditable="true"]')
+  isEditing: isBackupEditing
 });
 const queueBackup = () => { queueFileBackup(); oneDriveBackup.queue(); };
 function downloadBackup(file) {
@@ -1067,14 +1068,17 @@ function restoreBackup(text) {
     status(trackerGame(portfolios[0][0]).name + ' portfolio restored · switch games to view it');
     queueBackup();
   }
+  return serializeBackup();
 }
 async function loadExample() {
   try {
     const response = await fetch('./example-portfolio.json');
     if (!response.ok) throw Error('Example portfolio unavailable');
     const example = backupPortfolios(await response.json())[game.id];
+    if (!usingExample) return;
     replacePortfolio(validatePortfolio(example, game.id));
   } catch {
+    if (!usingExample) return;
     openPortfolio();
     status('Example portfolio unavailable · you can restore a backup under Settings');
     return;
