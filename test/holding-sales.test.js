@@ -10,7 +10,7 @@ const hat = (extra = {}) => ({ id: 1044, name: 'Hat', category: 4, quantity: 3, 
 const coins = quantity => ({ id: 995, name: 'Coins', category: 3, quantity, unit: 1, automatic: false });
 
 function setup(items = [hat()], answers = ['120']) {
-  const elements = { undoRemove: { hidden: true }, exampleNotice: {}, salesFrom: { value: '' }, salesTo: { value: '' }, clearSalesFilter: {}, salesRangeStatus: {}, salesDateLabel: {}, salesDateFilter: { open: false } };
+  const elements = { undoRemove: { hidden: true }, exampleNotice: {}, salesFrom: { value: '' }, salesTo: { value: '' }, salesFromText: {}, salesToText: {}, clearSalesFilter: {}, salesRangeStatus: {}, salesDateLabel: {}, salesDateFilter: { open: false } };
   const storage = new Map(), inputs = new Map(), messages = [], prompts = [];
   const context = {
     ...portfolio, holdings: structuredClone(items), flips: [], balances: [], legacyInvestmentGP: 0,
@@ -470,6 +470,8 @@ test('Clear dates restores all-time history and the collapsed range label', () =
   assert.equal(elements.salesRows.children.length, 4);
   assert.match(elementText(elements.salesSummary), /\+250 GP/);
   assert.equal(elements.salesDateLabel.textContent, 'All time');
+  assert.equal(elements.salesFromText.textContent, 'mm/dd/yyyy');
+  assert.equal(elements.salesToText.textContent, 'mm/dd/yyyy');
 });
 
 test('the date filter label describes selected ranges and prompts for invalid dates', () => {
@@ -477,6 +479,8 @@ test('the date filter label describes selected ranges and prompts for invalid da
   assert.equal(elements.salesDateLabel.textContent, 'All time');
   setRange('2026-12-05');
   assert.match(elements.salesDateLabel.textContent, /^From .*2026/);
+  assert.equal(elements.salesFromText.textContent, '12/05/2026');
+  assert.equal(elements.salesToText.textContent, 'mm/dd/yyyy');
   setRange('', '2026-12-06');
   assert.match(elements.salesDateLabel.textContent, /^Through .*2026/);
   setRange('2026-12-05', '2026-12-06');

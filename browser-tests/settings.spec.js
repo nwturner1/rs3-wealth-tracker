@@ -58,8 +58,8 @@ test('the retired Alerts selection opens Settings', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Alerts', exact: true })).toHaveCount(0);
 });
 
-for (const width of [320, 390]) {
-  test(`mobile date filters have separate rows and remain usable at ${width}px`, async ({ page }) => {
+for (const width of [320, 390, 480]) {
+  test(`mobile date filters have separate rows and remain usable at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
@@ -69,7 +69,27 @@ for (const width of [320, 390]) {
     await expect(summary).toContainText('All time');
     await expect(from).toBeHidden();
     await summary.click();
+    const fields = page.locator('.sales-date-control');
+    await expect(fields).toHaveCount(2);
+    for (const field of await fields.all()) {
+      if (testInfo.project.name === 'desktop') {
+        await expect(field.locator('input')).toHaveCSS('opacity', '1');
+      } else {
+        await expect(field.locator('.sales-date-text')).toBeVisible();
+        await expect(field.locator('.sales-date-text')).toHaveText('mm/dd/yyyy');
+        await expect(field.locator('svg')).toBeVisible();
+      }
+      const fieldBox = await field.boundingBox(), panelBox = await page.locator('article[aria-labelledby="salesHeading"]').boundingBox();
+      expect(fieldBox.x).toBeGreaterThan(panelBox.x);
+      expect(fieldBox.x + fieldBox.width).toBeLessThan(panelBox.x + panelBox.width);
+      const content = await field.evaluate(control => ({ width: control.clientWidth, content: control.scrollWidth }));
+      expect(content.content).toBeLessThanOrEqual(content.width);
+    }
+    await from.click();
+    await expect(from).toBeFocused();
+    await from.press('Escape');
     await from.fill('2026-12-05'); await to.fill('2026-12-05');
+    await expect(fields.first().locator('.sales-date-text')).toHaveText('12/05/2026');
     for (const field of [from, to]) {
       const sizes = await field.evaluate(input => ({ content: input.scrollWidth, available: input.clientWidth }));
       expect(sizes.content).toBeLessThanOrEqual(sizes.available);
@@ -86,5 +106,6 @@ for (const width of [320, 390]) {
     await page.getByRole('button', { name: 'Clear dates', exact: true }).click();
     await expect(from).toHaveValue(''); await expect(to).toHaveValue('');
     await expect(summary).toContainText('All time');
+    await expect(fields.first().locator('.sales-date-text')).toHaveText('mm/dd/yyyy');
   });
 }

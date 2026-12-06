@@ -35,10 +35,11 @@ With Node.js and npm installed:
 
 ```sh
 npm ci
+npx playwright install webkit
 npm test
 npm run test:browser
 ```
 
-The browser tests use Edge on Windows. See the [browser test notes](browser-tests/README.md) for other platforms and screenshot updates.
+The browser tests use Edge on Windows and include WebKit checks for Safari-style behavior. See the [browser test notes](browser-tests/README.md) for other platforms and screenshot updates.
 
 Technical details about price requests are in the [Wiki API notes](docs/wiki-api-notes.md).

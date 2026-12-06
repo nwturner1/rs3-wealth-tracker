@@ -636,6 +636,9 @@ function renderEditor() {
 function renderSales() {
   const rows = $('salesRows'), summary = $('salesSummary');
   const from = $('salesFrom').value, to = $('salesTo').value, invalidRange = from && to && from > to;
+  const fieldText = value => value ? value.slice(5, 7) + '/' + value.slice(8, 10) + '/' + value.slice(0, 4) : 'mm/dd/yyyy';
+  $('salesFromText').textContent = fieldText(from);
+  $('salesToText').textContent = fieldText(to);
   const dateLabel = value => new Date(value + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   $('salesDateLabel').textContent = invalidRange ? 'Check dates'
     : from && to ? (from === to ? dateLabel(from) : `${dateLabel(from)} \u2013 ${dateLabel(to)}`)
@@ -691,6 +694,10 @@ function renderSales() {
   }
 }
 $('salesFrom').onchange = $('salesTo').onchange = renderSales;
+$('salesFrom').oninput = $('salesTo').oninput = renderSales;
+$('salesFrom').onclick = $('salesTo').onclick = event => {
+  try { event.currentTarget.showPicker?.(); } catch { /* Native focus still opens the picker where showPicker is unsupported. */ }
+};
 $('clearSalesFilter').onclick = () => { $('salesFrom').value = $('salesTo').value = ''; renderSales(); };
 function renderHistory() { renderSales(); const s = $('historyChart'), ns = 'http://www.w3.org/2000/svg'; s.replaceChildren(); const rows = $('historyRows'); rows.replaceChildren(); if (!history.length) return; const vs = history.map(x => x.value), min = Math.min(...vs), max = Math.max(...vs), span = max - min || Math.max(max * .01, 1), coords = vs.map((v, i) => [history.length === 1 ? 160 : 16 + i / (history.length - 1) * 288, 140 - (v - min) / span * 120]); const p = document.createElementNS(ns, 'polyline'); p.setAttribute('points', coords.map(x => x.join(',')).join(' ')); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#16803d'); p.setAttribute('stroke-width', '3'); s.append(p); const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', coords.at(-1)[0]); c.setAttribute('cy', coords.at(-1)[1]); c.setAttribute('r', 4); c.setAttribute('fill', '#16803d'); s.append(c); history.slice(-10).reverse().forEach(h => { const row = document.createElement('div'); row.className = 'hist'; const d = document.createElement('span'), v = document.createElement('strong'); d.textContent = h.date; v.textContent = gp(h.value) + ' GP'; row.append(d, v); rows.append(row); }); }
 $('saveHoldings').onclick = () => { try { holdings = editedHoldings(); savePortfolio(); status('Holdings saved locally. Automatic prices update on refresh.') } catch (e) { status(e.message) } };
