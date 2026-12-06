@@ -156,7 +156,7 @@ summary { cursor: pointer; min-height: 44px; }
 #backupHelp { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--line); }
 #settings button { margin: 3px 0; }
 #settings h3 { margin-top: 16px; }
-.pull-refresh { position: fixed; z-index: 6; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 20px; background: var(--panel); color: var(--accent); font-size: 12px; box-shadow: 0 3px 12px #0002; white-space: nowrap; }
+.pull-refresh { position: fixed; z-index: 8; top: calc(max(11px, env(safe-area-inset-top)) + 8px); left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 20px; background: var(--panel); color: var(--accent); font-size: 12px; box-shadow: 0 3px 12px #0002; white-space: nowrap; }
 .pulling main { transition: none; }
 html { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 html.dialog-open { overflow: hidden; }

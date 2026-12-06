@@ -1177,7 +1177,6 @@ tabs.forEach(tab => tab.onclick = () => {
   const page = tab.dataset.page === 'trading' ? 'trades' : tab.dataset.page;
   showPage(page);
   sessionStorage.setItem('rs3-current-page', page);
-  if (page === 'longterm') renderEditor();
   window.scrollTo(0, 0);
 });
 let pullStart = null, pullDistance = 0;
@@ -1187,12 +1186,13 @@ function cancelPull() { pullStart = null; pullDistance = 0; pullRefresh.hidden =
 document.addEventListener('touchstart', event => {
   if (document.documentElement.classList.contains('dialog-open')) { cancelPull(); return; }
   if (event.touches.length !== 1) { cancelPull(); return; }
-  if (busy || scrollY > 0 || !matchMedia('(pointer:coarse)').matches || event.target.closest('.holding,input,textarea,select,[contenteditable="true"]')) return;
+  if (busy || scrollY > 0 || !matchMedia('(pointer:coarse)').matches || event.target.closest('input,textarea,select,[contenteditable="true"],.overflow-options')) { cancelPull(); return; }
   pullStart = { x: event.touches[0].clientX, y: event.touches[0].clientY }; pullDistance = 0;
 }, { passive: true });
 document.addEventListener('touchmove', event => {
   if (document.documentElement.classList.contains('dialog-open')) { cancelPull(); return; }
   if (!pullStart) return;
+  if (event.defaultPrevented) { cancelPull(); return; }
   if (event.touches.length !== 1 || scrollY > 0 || !event.cancelable) { cancelPull(); return; }
   const dx = Math.abs(event.touches[0].clientX - pullStart.x), dy = event.touches[0].clientY - pullStart.y;
   if (!pullDistance && Math.hypot(dx, dy) < 10) return;
