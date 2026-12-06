@@ -1,4 +1,4 @@
-import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=44';
+import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=80';
 import { prepareAppUpdate } from './app-updates.js?v=55';
 import {
   INVESTMENTS, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts,

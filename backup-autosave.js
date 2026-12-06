@@ -1,4 +1,5 @@
-const fileAccess={mode:'readonly'};
+// Autosave must update the selected file. The separate restore picker only reads.
+const fileAccess={mode:'readwrite'};
 const filename='rs3-portfolio-backup.json';
 export const backupPickerOptions={
   id:'rs3-backup',

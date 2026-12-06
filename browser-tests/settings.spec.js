@@ -58,6 +58,54 @@ test('the retired Alerts selection opens Settings', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Alerts', exact: true })).toHaveCount(0);
 });
 
+test('autosave writes the linked backup and saves later changes', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File-handle permission checks are available in Chromium.');
+  await page.goto('/');
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  const invalidPermission = await page.evaluate(async () => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('permission-check.json', { create: true });
+    try { await handle.queryPermission({ mode: 'readonly' }); return null; }
+    catch (error) { return error.message; }
+  });
+  expect(invalidPermission).toContain('readonly');
+  await page.getByRole('button', { name: 'Enable test autosave', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
+  const readBackup = () => page.evaluate(async () => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
+    return JSON.parse(await (await handle.getFile()).text());
+  });
+  expect((await readBackup()).portfolios.rs3.sales).toHaveLength(1);
+  await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: /Delete sale of Test hat/ }).click();
+  await expect.poll(async () => (await readBackup()).portfolios.rs3.sales.length).toBe(0);
+  await page.reload();
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Autosave on');
+});
+
+test('autosave leaves a backup changed outside the app untouched', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File-handle permission checks are available in Chromium.');
+  await page.goto('/');
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable test autosave', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
+  const externalChange = '{"editedElsewhere":true}';
+  await page.evaluate(async text => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
+    const writer = await handle.createWritable();
+    await writer.write(text); await writer.close();
+  }, externalChange);
+  await navigation(page).getByRole('button', { name: 'Holdings', exact: true }).click();
+  await page.getByRole('button', { name: 'Save holdings', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('autosave paused');
+  const actual = await page.evaluate(async () => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
+    return (await handle.getFile()).text();
+  });
+  expect(actual).toBe(externalChange);
+});
+
 for (const width of [320, 390, 480]) {
   test(`mobile date filters have separate rows and remain usable at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 });
