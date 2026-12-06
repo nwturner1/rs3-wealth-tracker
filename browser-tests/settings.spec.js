@@ -18,7 +18,7 @@ function navigation(page) {
 }
 
 for (const unavailable of [false, true]) {
-  test(`Custom dates opens the start-date picker${unavailable ? ' with a focus fallback when unavailable' : ''}`, async ({ page }) => {
+  test(`Custom dates opens the start-date picker without selecting date text${unavailable ? ' when unavailable' : ''}`, async ({ page }) => {
     await page.goto('/');
     await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
     await page.locator('#salesFrom').evaluate((input, unavailable) => {
@@ -31,9 +31,9 @@ for (const unavailable of [false, true]) {
       };
     }, unavailable);
     await page.getByRole('combobox', { name: 'Sales date range' }).selectOption('custom');
-    expect(await page.evaluate(() => window.datePickerRequests)).toEqual([{ id: 'salesFrom', visible: true, focused: true }]);
+    expect(await page.evaluate(() => window.datePickerRequests)).toEqual([{ id: 'salesFrom', visible: true, focused: false }]);
     await page.keyboard.press('Escape');
-    await expect(page.getByLabel('Start date', { exact: true })).toBeFocused();
+    await expect(page.getByLabel('Start date', { exact: true })).not.toBeFocused();
     await page.getByLabel('Start date', { exact: true }).fill('2026-12-01');
     await expect(page.getByLabel('Start date', { exact: true })).toHaveValue('2026-12-01');
     await expect(page.locator('#salesDateLabel')).toContainText('2026');

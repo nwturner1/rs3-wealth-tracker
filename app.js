@@ -876,8 +876,7 @@ function renderSales() {
 $('salesFrom').onchange = $('salesTo').onchange = renderSales;
 $('salesFrom').oninput = $('salesTo').oninput = renderSales;
 function openSalesDatePicker(input) {
-  input.focus();
-  try { input.showPicker?.(); } catch { /* Keep the focused date field usable when the native picker is unavailable. */ }
+  try { input.showPicker?.(); } catch { /* Leave focus unchanged so an unavailable picker does not select a date segment. */ }
 }
 $('salesFrom').onclick = $('salesTo').onclick = event => openSalesDatePicker(event.currentTarget);
 $('clearSalesFilter').onclick = () => {
