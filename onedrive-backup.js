@@ -19,7 +19,7 @@ export function setupOneDriveBackup({ serialize, validate, restore, isEditing = 
     $('oneDriveNotice').hidden = !reconnect || starting;
     $('oneDriveDisconnect').hidden = !enabled;
     $('oneDriveRestore').hidden = !enabled || !auth?.getAccountId();
-    $('oneDriveSync').hidden = !enabled || !cloudState.pending || cloudState.status === 'conflict';
+    $('oneDriveSync').hidden = !enabled || !cloudState.pending || cloudState.status !== 'error';
     for (const id of ['oneDriveReconnect', 'oneDriveNoticeReconnect', 'oneDriveDisconnect', 'oneDriveRestore', 'oneDriveSync']) $(id).disabled = working || !published;
     for (const id of ['oneDriveRestore', 'oneDriveSync']) $(id).disabled ||= authState.status !== 'connected' || !navigator.onLine;
     const messages = {

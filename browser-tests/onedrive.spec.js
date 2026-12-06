@@ -46,6 +46,7 @@ test('pending cloud changes survive offline reload and upload automatically on r
   await page.evaluate(() => { localStorage.setItem('test-offline', 'yes'); window.dispatchEvent(new Event('offline')); });
   await editCoins(page, 35);
   expect((await state(page)).pending).toContain('35');
+  await expect(page.locator('#oneDriveSync')).toHaveJSProperty('hidden', true);
   await page.reload();
   expect((await state(page)).pending).toContain('35');
   expect(cloud.writes).toBe(1);
@@ -131,13 +132,28 @@ test('foreground checks respect the upload retry deadline', async ({ page, previ
   const cloud = await openOneDrive(page, previewURL);
   await connect(page); await expect.poll(() => cloud.writes).toBe(1);
   cloud.failWrites = 1; cloud.retrySeconds = 5;
+  await expect(page.getByRole('button', { name: 'Retry OneDrive backup' })).toBeHidden();
+  await page.evaluate(() => {
+    window.retryHiddenWhileWaiting = [];
+    const status = document.getElementById('oneDriveStatus');
+    new MutationObserver(() => {
+      if (status.textContent === 'Waiting to back up changes.') {
+        window.retryHiddenWhileWaiting.push(document.getElementById('oneDriveSync').hidden);
+      }
+    }).observe(status, { childList: true });
+  });
   await editCoins(page, 25);
+  const waitingStates = await page.evaluate(() => window.retryHiddenWhileWaiting);
+  expect(waitingStates.length).toBeGreaterThan(0);
+  expect(waitingStates.every(Boolean)).toBe(true);
   await expect.poll(async () => !!(await state(page)).retryAt).toBe(true);
   await expect(page.locator('#oneDriveStatus')).toContainText('backup upload failed (HTTP 503)');
+  await expect(page.locator('#oneDriveSync')).toHaveJSProperty('hidden', false);
   const attempts = cloud.graphRequests.filter(request => request.method === 'PUT').length;
   await page.evaluate(async () => { window.dispatchEvent(new Event('focus')); await new Promise(resolve => setTimeout(resolve, 100)); });
   expect(cloud.graphRequests.filter(request => request.method === 'PUT').length).toBe(attempts);
   await expect.poll(() => JSON.parse(cloud.remote).portfolios.rs3.holdings[0].quantity, { timeout: 10000 }).toBe(25);
+  await expect(page.getByRole('button', { name: 'Retry OneDrive backup' })).toBeHidden();
 });
 
 test('connecting offline retains pending data without suggesting a browser redirect', async ({ page, previewURL }) => {

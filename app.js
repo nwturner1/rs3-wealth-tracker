@@ -1,7 +1,7 @@
 import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=93';
 import { prepareAppUpdate } from './app-updates.js?v=55';
 import { openDialog, closeDialog } from './shared-dialog.js?v=96';
-import { setupOneDriveBackup } from './onedrive-backup.js?v=99';
+import { setupOneDriveBackup } from './onedrive-backup.js?v=100';
 import {
   INVESTMENTS, MAX_QUOTE_AGE, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts, marketValuation, marketWithFallbacks,
   ownedCategory, portfolioValues, readFlips, readPortfolio, readSales, recentTrades, reportedTrades, saleAmounts, saleValues, salesSummary, trackerGame, tradingCapital
