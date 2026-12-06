@@ -109,3 +109,21 @@ for (const width of [320, 390, 480]) {
     await expect(fields.first().locator('.sales-date-text')).toHaveText('mm/dd/yyyy');
   });
 }
+
+test('date fields wrap within a narrow sales panel even when the viewport is wider', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 641, height: 844 });
+  await page.goto('/');
+  await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
+  const panel = page.locator('article[aria-labelledby="salesHeading"]');
+  await panel.evaluate(element => element.style.maxWidth = '320px');
+  await page.locator('#salesDateSummary').click();
+  const fields = page.locator('.sales-date-control');
+  const first = await fields.nth(0).boundingBox(), second = await fields.nth(1).boundingBox();
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height + 8);
+  for (const field of await fields.all()) {
+    const control = testInfo.project.name === 'desktop' ? field.locator('input') : field.locator('svg');
+    const bounds = await field.boundingBox(), content = await control.boundingBox();
+    expect(content.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(content.x + content.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+  }
+});
