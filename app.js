@@ -178,7 +178,7 @@ function itemLabel(item) {
     name.target = '_blank'; name.rel = 'noopener noreferrer';
   }
   icon.className = 'item-icon'; icon.setAttribute('aria-hidden', 'true');
-  image.alt = ''; image.width = 28; image.height = 28; image.loading = 'lazy'; image.decoding = 'async'; image.referrerPolicy = 'no-referrer';
+  image.alt = ''; image.width = 28; image.height = 28; image.loading = 'eager'; image.decoding = 'async'; image.referrerPolicy = 'no-referrer';
   image.onload = () => icon.classList.add('loaded');
   image.onerror = () => image.remove();
   image.src = 'https://secure.runescape.com/m=itemdb_' + game.iconMarket + '/obj_sprite.gif?id=' + item.id;
