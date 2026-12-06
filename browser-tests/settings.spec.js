@@ -64,7 +64,11 @@ for (const width of [320, 390]) {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
     await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
-    const from = page.getByLabel('From', { exact: true }), to = page.getByLabel('To', { exact: true });
+    const from = page.getByLabel('Start date', { exact: true }), to = page.getByLabel('End date', { exact: true });
+    const summary = page.locator('#salesDateSummary');
+    await expect(summary).toContainText('All time');
+    await expect(from).toBeHidden();
+    await summary.click();
     await from.fill('2026-12-05'); await to.fill('2026-12-05');
     for (const field of [from, to]) {
       const sizes = await field.evaluate(input => ({ content: input.scrollWidth, available: input.clientWidth }));
@@ -73,7 +77,14 @@ for (const width of [320, 390]) {
     const first = await from.boundingBox(), second = await to.boundingBox();
     expect(second.y).toBeGreaterThanOrEqual(first.y + first.height + 8);
     await expect(page.locator('#salesRows .sales-row')).toHaveCount(1);
-    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    await expect(summary).toContainText('2026');
+    await summary.click();
+    await expect(from).toBeHidden();
+    await expect(page.locator('#salesRows .sales-row')).toHaveCount(1);
+    await summary.focus(); await summary.press('Enter');
+    await expect(from).toBeVisible();
+    await page.getByRole('button', { name: 'Clear dates', exact: true }).click();
     await expect(from).toHaveValue(''); await expect(to).toHaveValue('');
+    await expect(summary).toContainText('All time');
   });
 }

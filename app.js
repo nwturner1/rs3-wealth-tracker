@@ -636,6 +636,11 @@ function renderEditor() {
 function renderSales() {
   const rows = $('salesRows'), summary = $('salesSummary');
   const from = $('salesFrom').value, to = $('salesTo').value, invalidRange = from && to && from > to;
+  const dateLabel = value => new Date(value + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  $('salesDateLabel').textContent = invalidRange ? 'Check dates'
+    : from && to ? (from === to ? dateLabel(from) : `${dateLabel(from)} \u2013 ${dateLabel(to)}`)
+    : from ? 'From ' + dateLabel(from) : to ? 'Through ' + dateLabel(to) : 'All time';
+  if (invalidRange) $('salesDateFilter').open = true;
   const rangeStatus = $('salesRangeStatus');
   rangeStatus.hidden = !invalidRange;
   rangeStatus.textContent = invalidRange ? 'Choose an end date on or after the start date.' : '';

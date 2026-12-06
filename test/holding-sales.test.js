@@ -10,7 +10,7 @@ const hat = (extra = {}) => ({ id: 1044, name: 'Hat', category: 4, quantity: 3, 
 const coins = quantity => ({ id: 995, name: 'Coins', category: 3, quantity, unit: 1, automatic: false });
 
 function setup(items = [hat()], answers = ['120']) {
-  const elements = { undoRemove: { hidden: true }, exampleNotice: {}, salesFrom: { value: '' }, salesTo: { value: '' }, clearSalesFilter: {}, salesRangeStatus: {} };
+  const elements = { undoRemove: { hidden: true }, exampleNotice: {}, salesFrom: { value: '' }, salesTo: { value: '' }, clearSalesFilter: {}, salesRangeStatus: {}, salesDateLabel: {}, salesDateFilter: { open: false } };
   const storage = new Map(), inputs = new Map(), messages = [], prompts = [];
   const context = {
     ...portfolio, holdings: structuredClone(items), flips: [], balances: [], legacyInvestmentGP: 0,
@@ -461,7 +461,7 @@ test('To alone includes all sales through the end of that local date', () => {
   assert.doesNotMatch(elementText(elements.salesRows), /After/);
 });
 
-test('Reset clears both date fields and restores the complete sales history', () => {
+test('Clear dates restores all-time history and the collapsed range label', () => {
   const { elements, setRange } = setupDatedSales();
   setRange('2026-12-05', '2026-12-05');
   elements.clearSalesFilter.onclick();
@@ -469,6 +469,23 @@ test('Reset clears both date fields and restores the complete sales history', ()
   assert.equal(elements.salesTo.value, '');
   assert.equal(elements.salesRows.children.length, 4);
   assert.match(elementText(elements.salesSummary), /\+250 GP/);
+  assert.equal(elements.salesDateLabel.textContent, 'All time');
+});
+
+test('the date filter label describes selected ranges and prompts for invalid dates', () => {
+  const { elements, setRange } = setupDatedSales();
+  assert.equal(elements.salesDateLabel.textContent, 'All time');
+  setRange('2026-12-05');
+  assert.match(elements.salesDateLabel.textContent, /^From .*2026/);
+  setRange('', '2026-12-06');
+  assert.match(elements.salesDateLabel.textContent, /^Through .*2026/);
+  setRange('2026-12-05', '2026-12-06');
+  assert.match(elements.salesDateLabel.textContent, /2026.*2026/);
+  setRange('2026-12-05', '2026-12-05');
+  assert.equal(elements.salesDateLabel.textContent.match(/2026/g).length, 1);
+  setRange('2026-12-06', '2026-12-05');
+  assert.equal(elements.salesDateLabel.textContent, 'Check dates');
+  assert.equal(elements.salesDateFilter.open, true);
 });
 
 test('a date range with no matching sales shows the empty state and hides totals', () => {
