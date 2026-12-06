@@ -22,3 +22,20 @@ test('the cached app and shared editor work after an offline reload', async ({ p
   await expect(page.locator('#holdingsList')).toContainText('75 ×');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings'))[0].quantity)).toBe(75);
 });
+
+test('the service worker excludes the authentication callback and redirect bridge', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Service-worker checks run in Chromium.');
+  await page.addInitScript(() => localStorage.setItem('rs3-holdings', '[]'));
+  await page.route('https://**/*', route => route.abort());
+  await page.goto('/');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const paths = await page.evaluate(async () => {
+    const paths = [];
+    for (const name of await caches.keys()) for (const request of await (await caches.open(name)).keys()) paths.push(new URL(request.url).pathname);
+    return paths;
+  });
+  expect(paths.some(path => path.endsWith('/redirect.html') || path.endsWith('/msal-redirect.js'))).toBe(false);
+  await context.setOffline(true);
+  await expect(page.goto('/redirect.html')).rejects.toThrow();
+});

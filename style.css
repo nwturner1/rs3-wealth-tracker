@@ -36,6 +36,9 @@ button.danger { color: var(--danger); }
 .autosave-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; position: sticky; top: calc(max(11px, env(safe-area-inset-top)) + 8px); z-index: 6; margin: 12px 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .autosave-notice > span { flex: 1 1 240px; min-width: 0; }
 .autosave-notice > button { flex-shrink: 0; }
+.auth-loading { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; padding: max(24px, env(safe-area-inset-top)) 24px; background: var(--bg); color: var(--text); text-align: center; }
+.cloud-backup { margin: 16px 0; }
+.cloud-backup h3 { margin-bottom: 8px; }
 #exampleNotice { padding: 8px 10px; background: var(--hover); border-radius: 8px; }
 .game-picker button { display: flex; align-items: center; gap: 10px; color: var(--text); padding: 4px 9px; border-color: transparent; background: transparent; }
 .page-heading, .trading-heading { margin: 12px 0; }

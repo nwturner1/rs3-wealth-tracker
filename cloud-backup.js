@@ -1,0 +1,202 @@
+// A durable, provider-neutral queue. Providers own authentication and conditional I/O.
+export function createCloudBackup({ provider, storage = globalThis.localStorage,
+  key = 'rs3-cloud-backup-onedrive', serialize, validate, restore, onState = () => {},
+  online = () => globalThis.navigator?.onLine !== false, now = Date.now,
+  setTimer = setTimeout, clearTimer = clearTimeout, debounceMs = 1500 } = {}) {
+  let saved = {};
+  try { saved = JSON.parse(storage.getItem(key) || '{}') || {}; } catch { /* No usable previous queue. */ }
+  let data = {
+    enabled: saved.enabled === true,
+    accountId: typeof saved.accountId === 'string' ? saved.accountId : null,
+    pending: typeof saved.pending === 'string' ? saved.pending : null,
+    baseline: saved.baseline || null,
+    attempted: typeof saved.attempted?.text === 'string' ? saved.attempted : null,
+    lastSuccess: saved.lastSuccess ?? null,
+    retryAt: Number(saved.retryAt) || null,
+    failures: Number(saved.failures) || 0,
+  };
+  let status = !data.enabled ? 'off' : data.pending !== null ? (online() ? 'pending' : 'offline') : 'synced';
+  let message = '', generation = 0, timer = null, active = null, blocked = false, attached = false, restoring = false;
+  const sameVersion = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // Keep the original text as well: hash collisions must never authorize overwriting.
+  function hash(text) {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    return (h >>> 0).toString(16);
+  }
+  const baselineFor = remote => ({ hash: hash(remote.text), text: remote.text, version: remote.version });
+  const persist = () => storage.setItem(key, JSON.stringify(data));
+  const getState = () => ({ status, enabled: data.enabled, accountId: data.accountId,
+    pending: data.pending !== null, lastSuccess: data.lastSuccess, retryAt: data.retryAt, message });
+  function emit(next = status, detail = '') {
+    status = next; message = detail;
+    try { onState(getState()); } catch { /* UI observers cannot invalidate durable writes. */ }
+    return getState();
+  }
+  function cancelTimer() { if (timer !== null) clearTimer(timer); timer = null; }
+  function schedule(delay) {
+    cancelTimer();
+    if (!data.enabled || !attached || !data.accountId || blocked || !online() || data.pending === null) return;
+    const session = generation;
+    timer = setTimer(() => { timer = null; if (session === generation) return sync(); }, Math.max(0, delay));
+  }
+  function capture() {
+    const text = serialize();
+    if (text === null) { persist(); return; }
+    if (typeof text !== 'string') throw Error('Backup serializer must return JSON text.');
+    data.pending = text;
+    persist();
+  }
+  function enable() {
+    data.enabled = true;
+    try { if (!blocked) capture(); else persist(); }
+    catch { return emit('error', 'Unable to save the pending backup on this device.'); }
+    emit(!online() ? 'offline' : data.pending === null ? 'synced' : 'pending');
+    schedule(debounceMs);
+    return getState();
+  }
+  function attach(accountId) {
+    if (!accountId || typeof accountId !== 'string') throw Error('An account identity is required.');
+    if (data.accountId && data.accountId !== accountId && (data.pending !== null || data.baseline)) {
+      blocked = true; attached = false; restoring = false; generation++; cancelTimer(); active = null;
+      emit('conflict', 'This backup belongs to another Microsoft account. Reconnect that account to continue.');
+      throw Object.assign(Error(message), { code: 'account_mismatch' });
+    }
+    if (blocked && data.enabled) {
+      // Edits remain local while the identity is wrong. Capture them only after
+      // the bound identity has returned, before permitting any queued upload.
+      try { capture(); }
+      catch {
+        attached = false;
+        emit('error', 'Unable to save the latest pending backup on this device.');
+        throw Object.assign(Error(message), { code: 'local_persistence' });
+      }
+    }
+    if (data.accountId !== accountId) { generation++; active = null; restoring = false; data.baseline = null; data.attempted = null; }
+    data.accountId = accountId; blocked = false; attached = true;
+    persist();
+    emit(!data.enabled ? 'off' : !online() ? 'offline' : data.pending !== null ? 'pending' : 'synced');
+    schedule(data.retryAt ? Math.max(0, data.retryAt - now()) : debounceMs);
+    return getState();
+  }
+  function queue() {
+    if (!data.enabled || blocked) return getState();
+    try { capture(); }
+    catch { return emit('error', 'Unable to save the pending backup on this device.'); }
+    emit(!online() ? 'offline' : data.pending === null ? 'synced' : 'pending');
+    schedule(data.retryAt ? Math.max(0, data.retryAt - now()) : debounceMs);
+    return getState();
+  }
+  function valid(text) {
+    JSON.parse(text);
+    if (validate(text) === false) throw Error('Invalid backup.');
+  }
+  function failure(error, session) {
+    if (session !== generation) return;
+    const conflict = error.code === 'conflict' || error.status === 409 || error.status === 412;
+    if (conflict) { emit('conflict', 'The remote backup changed. Restore it before saving more changes.'); return; }
+    if (error.code === 'auth_required') { emit('reconnect', 'Reconnect OneDrive to continue backing up.'); return; }
+    if (error.code === 'invalid_backup') { emit('error', 'The backup is invalid and was not applied.'); return; }
+    data.failures++;
+    const delay = Math.max(Number(error.retryAfter) || 0, Math.min(300000, 1000 * 2 ** Math.min(data.failures - 1, 8)));
+    data.retryAt = now() + delay;
+    try { persist(); } catch { /* Keep in-memory pending, never clear it. */ }
+    emit(online() ? 'error' : 'offline', 'Backup is pending. It will retry when a connection is available.');
+    schedule(delay);
+  }
+  function check(text) {
+    try { valid(text); } catch { throw Object.assign(Error('Invalid backup'), { code: 'invalid_backup' }); }
+  }
+  function sync() {
+    cancelTimer();
+    if (active) return active;
+    if (!data.enabled || !attached || !data.accountId || blocked || restoring || data.pending === null) return Promise.resolve(getState());
+    if (!online()) return Promise.resolve(emit('offline', 'Backup is pending until this device is online.'));
+    const session = generation, pending = data.pending;
+    const current = () => session === generation && data.enabled && !blocked;
+    emit('syncing');
+    const work = (async () => {
+      try {
+        check(pending);
+        const remote = await provider.read();
+        if (!current()) return;
+        if (remote.text !== null) check(remote.text);
+        const base = data.baseline;
+        const recoveredAttempt = remote.text !== null && remote.text === data.attempted?.text
+          && data.attempted?.accountId === data.accountId;
+        if (base && remote.text !== pending && !recoveredAttempt) {
+          if (remote.text === null || remote.text !== base.text || hash(remote.text) !== base.hash || !sameVersion(remote.version, base.version)) {
+            throw Object.assign(Error('Remote changed'), { code: 'conflict' });
+          }
+        } else if (!base && remote.text !== null && remote.text !== pending && !recoveredAttempt) {
+          throw Object.assign(Error('Remote exists'), { code: 'conflict' });
+        }
+        let result = remote;
+        if (remote.text !== pending) {
+          if (recoveredAttempt) data.baseline = baselineFor(remote);
+          // Persist the authorized payload before dispatch. If the server commits but
+          // its response is lost, a retry can recognize this exact content even when
+          // a newer local edit has already replaced pending (including after reload).
+          data.attempted = { text: pending, accountId: data.accountId };
+          persist();
+          result = await provider.write(pending, { version: remote.version });
+          if (!current()) return;
+          // Providers may return either {version} or the version itself.
+          result = { text: pending, version: result?.version ?? result };
+          if (!result.version) throw Error('The provider did not return a backup version.');
+        }
+        data.baseline = baselineFor({ text: pending, version: result.version });
+        const completed = { ...data, attempted: null, pending: data.pending === pending ? null : data.pending,
+          lastSuccess: now(), retryAt: null, failures: 0 };
+        storage.setItem(key, JSON.stringify(completed));
+        data = completed;
+        emit(data.pending === null ? 'synced' : 'pending');
+        if (data.pending !== null) schedule(debounceMs);
+      } catch (error) { failure(error, session); }
+    })();
+    active = work.finally(() => { if (session === generation) active = null; });
+    return active;
+  }
+  async function restoreRemote() {
+    cancelTimer();
+    if (!data.enabled || !attached || !data.accountId || blocked || restoring) return getState();
+    if (!online()) return emit('offline', 'Connect to the internet to restore your backup.');
+    // An explicit restore starts a new operation, invalidating an older upload's continuation.
+    const previous = active;
+    const session = ++generation;
+    active = null; restoring = true;
+    const captured = data.pending;
+    emit('syncing');
+    try {
+      if (previous) await previous;
+      if (session !== generation) return getState();
+      const remote = await provider.read();
+      if (session !== generation) return getState();
+      if (remote.text === null) return emit('error', 'No remote backup was found.');
+      check(remote.text);
+      // Do not replace local edits made while the download was in flight.
+      if (data.pending !== captured) return emit('conflict', 'Local data changed during restore. Try restoring again.');
+      await restore(remote.text);
+      if (session !== generation) return getState();
+      data.baseline = baselineFor(remote);
+      const completed = { ...data,
+        attempted: null,
+        pending: data.pending === captured || data.pending === remote.text ? null : data.pending,
+        lastSuccess: now(), retryAt: null, failures: 0 };
+      storage.setItem(key, JSON.stringify(completed)); data = completed;
+      emit(data.pending === null ? 'synced' : 'pending');
+      if (data.pending !== null) schedule(debounceMs);
+    } catch (error) { failure(error, session); }
+    finally { if (session === generation) restoring = false; }
+    return getState();
+  }
+  function disconnect() {
+    generation++; cancelTimer(); active = null; blocked = false; attached = false; restoring = false;
+    data.enabled = false; data.retryAt = null;
+    try { persist(); } catch { return emit('error', 'Unable to save backup settings on this device.'); }
+    return emit('off');
+  }
+  // A persisted identity is a binding, not proof of the current authenticated identity.
+  // attach() confirms the identity and schedules any durable retry after reload.
+  return { enable, attach, queue, sync, restoreRemote, disconnect, getState };
+}

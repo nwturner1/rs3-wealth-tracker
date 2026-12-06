@@ -25,11 +25,23 @@ Your portfolio is saved in your browser. Use **Settings** to save or restore a b
 
 Where supported, you can enable autosave to a backup file in your OneDrive folder. Restore the latest backup before editing on another device.
 
+For mobile or desktop cloud backup, use **Settings → Backup → OneDrive autosave → Connect OneDrive** and sign in with a personal Microsoft account. Cloud uploads are optional; edits always save locally first. Pending backups survive offline use and upload when the app is online again. A different cloud backup pauses syncing until you explicitly restore it. Desktop file autosave and manual JSON backups remain available.
+
+See [OneDrive setup and live mobile testing](docs/onedrive.md) for authentication, deployment and recovery checks.
+
 If autosave loses file access, a notice appears on the current page with an **Allow file access** button. Changes still save locally while access is paused; granting access resumes backup updates.
 
 ## Run locally
 
-There is no build step. Serve the project folder with a local web server. For example, if you have Python installed:
+Install dependencies and build the bundled Microsoft authentication SDK before serving the project:
+
+```sh
+npm ci
+npm run build
+npm run check
+```
+
+Serve the project folder with a local web server. For example, if you have Python installed:
 
 ```sh
 python -m http.server 8765 --bind 127.0.0.1

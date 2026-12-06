@@ -1,1 +1,17 @@
-const CACHE='rs3-wealth-standalone-v92';const FILES=['./','./index.html','./style.css?v=92','./app.js?v=92','./shared-dialog.js?v=81','./app-updates.js?v=55','./portfolio.js?v=83','./example-portfolio.json','./backup-autosave.js?v=92','./manifest.webmanifest','./screenshots/desktop.png','./screenshots/mobile.png','./icon-192.png','./icon-512.png'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('rs3-wealth-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/'))return;e.respondWith(fetch(e.request,e.request.mode==='navigate'?{cache:'no-cache'}:undefined).catch(()=>caches.match(e.request).then(r=>r||(e.request.mode==='navigate'?caches.match('./'):Response.error()))))});
+const CACHE = 'rs3-wealth-standalone-v93';
+const FILES = ['./', './index.html', './style.css?v=93', './app.js?v=93', './shared-dialog.js?v=81', './app-updates.js?v=55', './portfolio.js?v=83', './backup-autosave.js?v=93', './backup-controls.js?v=93', './onedrive-auth.js?v=93', './onedrive-provider.js?v=93', './cloud-backup.js?v=93', './onedrive-backup.js?v=93', './vendor/msal-browser.js', './example-portfolio.json', './manifest.webmanifest', './screenshots/desktop.png', './screenshots/mobile.png', './icon-192.png', './icon-512.png'];
+self.addEventListener('install', event => event.waitUntil(caches.open(CACHE)
+  .then(cache => cache.addAll(FILES.map(url => new Request(url, { cache: 'reload' }))))
+  .then(() => self.skipWaiting())));
+self.addEventListener('activate', event => event.waitUntil(caches.keys()
+  .then(keys => Promise.all(keys.filter(key => key.startsWith('rs3-wealth-') && key !== CACHE).map(key => caches.delete(key))))
+  .then(() => self.clients.claim())));
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+  // Never intercept OAuth callbacks, their bridge, or cross-origin Graph/auth requests.
+  if (event.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') ||
+      url.pathname.endsWith('/redirect.html') || url.pathname.endsWith('/vendor/msal-redirect.js')) return;
+  event.respondWith(fetch(event.request, event.request.mode === 'navigate' ? { cache: 'no-cache' } : undefined)
+    .catch(() => caches.match(event.request).then(response => response ||
+      (event.request.mode === 'navigate' ? caches.match('./') : Response.error()))));
+});

@@ -3,9 +3,16 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check-build.mjs",
+    "pretest:browser": "npm run build"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2"
+    "@playwright/test": "^1.65.2",
+    "esbuild": "0.28.2"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "5.31.0"
   }
 }

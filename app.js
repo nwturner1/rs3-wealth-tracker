@@ -1,6 +1,7 @@
-import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=92';
+import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=93';
 import { prepareAppUpdate } from './app-updates.js?v=55';
 import { openDialog, closeDialog } from './shared-dialog.js?v=81';
+import { setupOneDriveBackup } from './onedrive-backup.js?v=93';
 import {
   INVESTMENTS, MAX_QUOTE_AGE, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts, marketValuation, marketWithFallbacks,
   ownedCategory, portfolioValues, readFlips, readPortfolio, readSales, recentTrades, reportedTrades, saleAmounts, saleValues, salesSummary, trackerGame, tradingCapital
@@ -946,14 +947,25 @@ const isPublishedTracker = usesSharedBackup(location);
 const previewFile = !isPublishedTracker && typeof navigator.storage?.getDirectory === 'function'
   ? async (create = true) => (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json', { create })
   : null;
-const queueBackup = isPublishedTracker || previewFile
+const serializeBackup = () => {
+  const portfolios = savedPortfolios();
+  return portfolios.rs3 || portfolios.osrs ? JSON.stringify({ portfolios }, null, 2) : null;
+};
+const queueFileBackup = isPublishedTracker || previewFile
   ? setupBackupAutosave({
-    serialize: () => {
-      const portfolios = savedPortfolios();
-      return portfolios.rs3 || portfolios.osrs ? JSON.stringify({ portfolios }, null, 2) : null;
-    }, restore: restoreBackup, previewFile
+    serialize: serializeBackup, restore: restoreBackup, previewFile
   })
   : () => { };
+const oneDriveBackup = setupOneDriveBackup({
+  serialize: serializeBackup,
+  validate(text) {
+    for (const [id, portfolio] of Object.entries(backupPortfolios(JSON.parse(text)))) validatePortfolio(portfolio, id);
+  },
+  restore: restoreBackup,
+  isEditing: () => !!document.querySelector('.app-dialog[open],.holding.reorder-pressed,.holding.dragging') ||
+    !!document.activeElement?.matches('input,textarea,[contenteditable="true"]')
+});
+const queueBackup = () => { queueFileBackup(); oneDriveBackup.queue(); };
 function downloadBackup(file) {
   const url = URL.createObjectURL(file), link = document.createElement('a');
   link.href = url; link.download = file.name; link.click();
@@ -1283,3 +1295,4 @@ else {
   savePortfolioData(); openPortfolio();
 }
 setInterval(() => { if (!$('app').hidden) refresh() }, 300000);
+oneDriveBackup.start();
