@@ -12,6 +12,17 @@ test('online failures report safe operation/status details instead of claiming n
   assert.equal(f.timers.size, 1);
 });
 
+test('validation failures retain their specific safe reason in backup status', async () => {
+  const f = fixture();
+  f.provider.read = async () => { throw Object.assign(Error('private URL'), {
+    code: 'invalid_response', operation: 'backup download', reason: 'download_address',
+  }); };
+  const a = f.make(); a.enable(); a.attach('A'); await a.sync();
+  assert.match(a.getState().message, /backup download failed \(unrecognized download address\)/);
+  assert.doesNotMatch(a.getState().message, /private/);
+  assert.equal(a.getState().pending, true);
+});
+
 function fixture(storage = new Map()) {
   let local = '{"value":1}', connected = true, time = 100;
   let remote = { text: null, version: null }, writes = [], timers = new Map(), next = 0;

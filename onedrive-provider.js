@@ -7,10 +7,10 @@ function failure(code, message, extra = {}) {
   return Object.assign(new Error(message), { code, ...extra });
 }
 
-function versionOf(item, code = 'invalid_response') {
+function versionOf(item, code = 'invalid_response', operation = 'backup metadata') {
   if (typeof item?.id !== 'string' || !item.id.trim() ||
       typeof item.eTag !== 'string' || !item.eTag.trim() || item.eTag.trim() === '*' || /[\r\n]/.test(item.eTag)) {
-    throw failure(code, 'OneDrive did not provide a safe file version.');
+    throw failure(code, 'OneDrive did not provide a safe file version.', { operation, reason: 'file_version' });
   }
   return { id: item.id, eTag: item.eTag };
 }
@@ -20,8 +20,8 @@ function downloadUrl(value) {
   try { url = new URL(value); } catch { /* handled below */ }
   const host = url?.hostname;
   if (!url || url.protocol !== 'https:' || url.username || url.password || url.port ||
-      !(host.endsWith('.1drv.com') || host === 'onedrive.live.com' || host.endsWith('.storage.live.com'))) {
-    throw failure('invalid_response', 'OneDrive did not provide a safe download address.');
+      !(host.endsWith('.1drv.com') || host === 'onedrive.live.com' || host.endsWith('.storage.live.com') || host === 'my.microsoftpersonalcontent.com')) {
+    throw failure('invalid_response', 'OneDrive did not provide a safe download address.', { operation: 'backup download', reason: 'download_address' });
   }
   return url.href;
 }
@@ -103,7 +103,7 @@ export function createOneDriveProvider({ getToken, fetch = globalThis.fetch, tim
 
   async function appFolder() {
     const item = await request(`${DRIVE}/special/approot`, { json: true, operation: 'app folder' });
-    if (typeof item?.id !== 'string' || !item.id.trim()) throw failure('invalid_response', 'OneDrive did not provide an app folder.');
+    if (typeof item?.id !== 'string' || !item.id.trim()) throw failure('invalid_response', 'OneDrive did not provide an app folder.', { operation: 'app folder', reason: 'folder_id' });
     return `${DRIVE}/items/${encodeURIComponent(item.id)}:/${FILE}`;
   }
 
@@ -115,12 +115,12 @@ export function createOneDriveProvider({ getToken, fetch = globalThis.fetch, tim
       if (item === null) return { text: null, version: null };
       const version = versionOf(item);
       if (typeof item.size !== 'number' || !Number.isSafeInteger(item.size) || item.size < 0) {
-        throw failure('invalid_response', 'OneDrive did not provide a valid backup size.');
+        throw failure('invalid_response', 'OneDrive did not provide a valid backup size.', { operation: 'backup metadata', reason: 'file_size' });
       }
       if (item.size > MAX_BYTES) throw failure('too_large', 'The OneDrive backup is too large.');
       const text = await request(downloadUrl(item['@microsoft.graph.downloadUrl']), { anonymous: true, operation: 'backup download' });
       // Do not pair content with a newer version if another client wrote during download.
-      const current = versionOf(await request(path + SELECT, { json: true, missingConflict: true, operation: 'backup version check' }));
+      const current = versionOf(await request(path + SELECT, { json: true, missingConflict: true, operation: 'backup version check' }), 'invalid_response', 'backup version check');
       if (current.id !== version.id || current.eTag !== version.eTag) {
         throw failure('conflict', 'The OneDrive backup changed while downloading. Try again.');
       }
@@ -139,8 +139,8 @@ export function createOneDriveProvider({ getToken, fetch = globalThis.fetch, tim
         url = `${DRIVE}/items/${encodeURIComponent(expected.id)}/content`;
         headers['If-Match'] = expected.eTag;
       }
-      const result = versionOf(await request(url, { method: 'PUT', headers, body: text, json: true, missingConflict: true, operation: 'backup upload' }));
-      if (version && result.id !== version.id) throw failure('invalid_response', 'OneDrive returned an unexpected file version.');
+      const result = versionOf(await request(url, { method: 'PUT', headers, body: text, json: true, missingConflict: true, operation: 'backup upload' }), 'invalid_response', 'backup upload');
+      if (version && result.id !== version.id) throw failure('invalid_response', 'OneDrive returned an unexpected file version.', { operation: 'backup upload', reason: 'file_id' });
       return { version: result };
     },
   };

@@ -105,6 +105,11 @@ export function createCloudBackup({ provider, storage = globalThis.localStorage,
     const detail = Number.isInteger(error.status) && error.status >= 400 && error.status <= 599 ? `HTTP ${error.status}`
       : error.reason === 'timeout' ? 'request timed out'
       : error.reason === 'network' ? 'network or browser connection error'
+      : error.reason === 'download_address' ? 'unrecognized download address'
+      : error.reason === 'file_version' ? 'missing or invalid file version'
+      : error.reason === 'folder_id' ? 'missing app folder ID'
+      : error.reason === 'file_size' ? 'missing or invalid file size'
+      : error.reason === 'file_id' ? 'unexpected file ID'
       : error.code === 'invalid_response' ? 'invalid response'
       : error.code === 'too_large' ? 'backup exceeds the size limit' : 'request could not complete';
     emit(online() ? 'error' : 'offline', online()

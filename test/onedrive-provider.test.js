@@ -104,6 +104,23 @@ test('rejects wildcard versions and an update response for an unrelated file', a
 test('download host must be a recognized personal OneDrive host', async () => {
   await assert.rejects(setup([json({ id: 'app' }), json({ ...item, '@microsoft.graph.downloadUrl': 'https://files.1drv.com.attacker.example/file' })]).provider.read(), { code: 'invalid_response' });
 });
+
+test('reads backups from the migrated personal OneDrive download host without credentials', async () => {
+  const migrated = { ...item, '@microsoft.graph.downloadUrl': 'https://my.microsoftpersonalcontent.com/personal/test/download?token=temporary' };
+  const { provider, calls } = setup([json({ id: 'app' }), json(migrated), new Response('{}'), json(migrated)]);
+  assert.equal((await provider.read()).text, '{}');
+  assert.equal(calls[2].headers.Authorization, undefined);
+  assert.equal(calls[2].credentials, 'omit');
+  assert.equal(calls[2].referrerPolicy, 'no-referrer');
+});
+
+test('rejects lookalike personal-content hosts and identifies the failed validation safely', async () => {
+  for (const host of ['my.microsoftpersonalcontent.com.attacker.example', 'attacker.microsoftpersonalcontent.com']) {
+    const { provider, calls } = setup([json({ id: 'app' }), json({ ...item, '@microsoft.graph.downloadUrl': 'https://' + host + '/secret' })]);
+    await assert.rejects(provider.read(), { code: 'invalid_response', operation: 'backup download', reason: 'download_address' });
+    assert.equal(calls.length, 2);
+  }
+});
 test('missing item during conditional write is a conflict and no creation fallback occurs', async () => {
   const { provider, calls } = setup([json({}, 404)]);
   await assert.rejects(provider.write('{}', { version: { id: item.id, eTag: item.eTag } }), { code: 'conflict' });
