@@ -126,6 +126,7 @@ export function readPortfolio(items,oldBalances=[],savedInvestmentGP=0,game='rs3
     const cash=['Banked cash','Coin pouch'].includes(v.name),id=cash?995:v.id??original?.id;
     if(!Number.isSafeInteger(id)||id<=0)throw Error('Each tracked item needs a RuneScape item ID');
     const item={name:cash?'Coins':v.name,id,category:category===TRADING_CAPITAL?ownedCategory(id,game):category,unit:cash?1:v.unit,quantity:cash?v.unit*v.quantity:v.quantity,automatic:id!==995&&!!v.automatic};
+    if(v.cost!=null){if(!Number.isSafeInteger(v.cost)||v.cost<0)throw Error('Invalid cost basis');item.cost=v.cost;}
     if(isInvested(item)&&Number.isInteger(v.ownedCategory)&&v.ownedCategory>=0&&v.ownedCategory<=OTHER_HOLDINGS&&v.ownedCategory!==INVESTMENTS&&v.ownedCategory!==TRADING_CAPITAL)item.ownedCategory=v.ownedCategory;
     if(Number.isFinite(v.tradeTime)){item.tradeTime=v.tradeTime;item.method=typeof v.method==='string'?v.method:'';}
     if(id===995){item.name='Coins';item.quantity=item.unit*item.quantity;item.unit=1;const existing=result.find(h=>h.id===995&&isInvested(h)===isInvested(item));if(existing){existing.quantity+=item.quantity;continue;}}
@@ -147,5 +148,39 @@ export function readFlips(items){
        [buy,target].some(price=>price!==null&&(!Number.isSafeInteger(price)||price<0)))throw Error('Use nonnegative whole GP and quantities for active flips');
     ids.add(id);
     return {id,name,quantity,buy,target};
+  });
+}
+
+export function saleValues(sale){
+  const proceeds=sale.price*sale.quantity,cost=sale.cost==null?null:sale.cost*sale.quantity;
+  const profit=cost===null?null:proceeds-cost;
+  return {proceeds,cost,profit,roi:cost>0?profit/cost*100:null};
+}
+
+export function salesSummary(sales){
+  let proceeds=0,cost=0,profit=0,known=0;
+  for(const sale of sales){
+    const values=saleValues(sale);
+    proceeds+=values.proceeds;
+    if(values.cost!==null){cost+=values.cost;profit+=values.profit;known++;}
+  }
+  return {proceeds,profit:known?profit:null,roi:cost>0?profit/cost*100:null};
+}
+
+export function readSales(sales){
+  if(!Array.isArray(sales))throw Error('Invalid sales history');
+  const ids=new Set();
+  return sales.map(sale=>{
+    if(!sale||typeof sale.saleId!=='string'||!sale.saleId||sale.saleId.length>128||ids.has(sale.saleId)||
+       typeof sale.date!=='string'||!Number.isFinite(Date.parse(sale.date))||
+       typeof sale.name!=='string'||!sale.name.trim()||sale.name.length>200||
+       !Number.isSafeInteger(sale.id)||sale.id<=0||sale.id===995||
+       !Number.isInteger(sale.category)||sale.category<0||sale.category>OTHER_HOLDINGS||
+       !Number.isSafeInteger(sale.quantity)||sale.quantity<=0||
+       !Number.isSafeInteger(sale.price)||sale.price<0||!Number.isSafeInteger(sale.price*sale.quantity)||
+       (sale.cost!=null&&(!Number.isSafeInteger(sale.cost)||sale.cost<0||!Number.isSafeInteger(sale.cost*sale.quantity))))throw Error('Invalid sale');
+    ids.add(sale.saleId);
+    const {saleId,date,id,name,category,quantity,price,cost=null}=sale;
+    return {saleId,date,id,name,category,quantity,price,cost};
   });
 }

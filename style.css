@@ -101,3 +101,27 @@ main{position:relative;top:var(--pull-offset,0px);transition:top 180ms ease}
 .legend-details .holding-quote-note{grid-column:1/-1}
 
 #holdingDestination{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px}.holding-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.holdings-controls{margin:12px 0}
+.holding-actions{position:relative;display:block;flex:none}
+.holding-actions summary{cursor:pointer;font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+.holding-action-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:3;display:grid;gap:4px;min-width:170px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:11px;box-shadow:0 6px 18px #0002}
+.holding-action-menu button{text-align:left;width:100%}
+.holding-actions:not([open]) .holding-action-menu{display:none}
+.sales-totals,.sales-values{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0}
+.sales-totals{padding:16px;background:var(--bg);border-radius:12px}
+.sales-totals dt,.sales-values dt{margin-bottom:5px}
+.sales-totals dd,.sales-values dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sales-totals dd{font-size:19px;letter-spacing:-.4px}
+.sales-help{margin:10px 0 4px}
+.sales-row{display:grid;gap:8px;padding:18px 0;border-bottom:1px solid var(--line)}
+.sales-row:last-child{border-bottom:0;padding-bottom:0}
+.sales-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sales-heading .item-label{font-weight:650;min-width:0}
+.sales-heading time{flex:none;font-size:12px;color:var(--muted)}
+.sales-values{margin-top:4px;gap:12px;font-size:13px}
+#salesRows [data-result=gain],#salesSummary [data-result=gain]{color:var(--accent)}
+#salesRows [data-result=loss],#salesSummary [data-result=loss]{color:#b42338}
+@media(prefers-color-scheme:dark){#salesRows [data-result=loss],#salesSummary [data-result=loss]{color:#ff929d}}
+@media(max-width:440px){.sales-totals,.sales-values{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-heading{align-items:flex-start}.sales-heading time{padding-top:7px}}
+.sales-row-actions{display:flex;align-items:center;gap:8px;flex:none}
+.sales-row-actions button{font-size:12px;padding:6px 8px;color:var(--muted)}
+@media(max-width:440px){.sales-row-actions{flex-direction:column;align-items:flex-end;gap:4px}.sales-row-actions time{padding-top:0}}

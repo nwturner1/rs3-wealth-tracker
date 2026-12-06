@@ -1,0 +1,416 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import test from 'node:test';
+import * as portfolio from '../portfolio.js';
+
+const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+const section = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
+const hat = (extra = {}) => ({ id: 1044, name: 'Hat', category: 4, quantity: 3, unit: 100, automatic: false, ...extra });
+const coins = quantity => ({ id: 995, name: 'Coins', category: 3, quantity, unit: 1, automatic: false });
+
+function setup(items = [hat()], answers = ['120']) {
+  const elements = { undoRemove: { hidden: true }, exampleNotice: {} };
+  const storage = new Map(), inputs = new Map(), messages = [], prompts = [];
+  const context = {
+    ...portfolio, holdings: structuredClone(items), flips: [], balances: [], legacyInvestmentGP: 0,
+    history: [], sales: [], prefs: {}, removedHistory: [], removedFlip: null, crypto,
+    market: {}, game: { id: 'rs3' }, usingExample: false,
+    $: id => elements[id], gp: value => Math.round(value).toLocaleString('en-US'),
+    total: (hs = context.holdings) => portfolio.holdingsValue(hs),
+    gameKey: (key, id = 'rs3') => id + '-' + key, save: (key, value) => storage.set(key, JSON.stringify(value)),
+    load: (key, fallback) => storage.has(key) ? JSON.parse(storage.get(key)) : fallback,
+    localStorage: { getItem: key => storage.get(key) ?? null },
+    status: message => messages.push(message), prompt: message => { prompts.push(message); return answers.shift() ?? null; },
+    snapshot() {}, render() {}, renderTrades() {}, renderMarketSummary() {}, searchItems() {}, showHoldingGroup() {},
+    document: { querySelector: selector => inputs.get(selector) },
+    renderEditor() {
+      inputs.clear();
+      context.holdings.forEach((h, i) => {
+        inputs.set(`[data-q="${i}"]`, { value: String(h.quantity) });
+        inputs.set(`[data-u="${i}"]`, { value: String(h.unit) });
+        inputs.set(`[data-a="${i}"]`, { checked: h.automatic });
+        inputs.set(`[data-c="${i}"]`, { value: h.cost == null ? '' : String(h.cost) });
+      });
+    }
+  };
+  runInNewContext(section('function editedHoldings()', 'function editedFlips()'), context);
+  runInNewContext(section("$('undoRemove').onclick =", 'const tabs ='), context);
+  runInNewContext(section('function replacePortfolio(', 'function saveReplacement('), context);
+  runInNewContext(section('function editorPriceDetail(', 'function renderHoldingQuoteStatus('), context);
+  context.holdingQuoteIssue = () => '';
+  context.renderEditor();
+  return { context, storage, inputs, messages, prompts, elements, undo: () => elements.undoRemove.onclick() };
+}
+
+test('adding a holding works with optional cost, including zero', () => {
+  const { context: c, storage } = setup([]);
+  c.addItem({ id: 1044, name: 'Hat' }, true, 0);
+  assert.equal(c.holdings.length, 1);
+  assert.equal(c.holdings[0].cost, 0);
+  c.addItem({ id: 1050, name: 'Santa' }, false);
+  assert.equal(c.holdings.length, 2);
+  assert.equal(JSON.parse(storage.get('rs3-holdings')).length, 2);
+});
+
+test('selling a full edited stack credits existing cash immediately and persists both', () => {
+  const { context: c, inputs, storage, elements, messages, prompts } = setup([hat({ cost: 80 }), coins(50)]);
+  inputs.get('[data-q="0"]').value = '4';
+  c.sellHolding(0);
+  assert.equal(c.holdings.length, 1);
+  assert.equal(c.holdings[0].quantity, 530);
+  assert.equal(portfolio.portfolioValues(c.holdings, 0).cash, 530);
+  assert.equal(JSON.parse(storage.get('rs3-holdings'))[0].quantity, 530);
+  assert.equal(elements.undoRemove.hidden, false);
+  assert.match(prompts[0], /80.*GP/);
+  assert.match(messages.at(-1), /160 GP profit/);
+});
+
+test('partial sales retain unsold quantity and undo removes exactly the proceeds', () => {
+  const { context: c, undo } = setup([hat({ cost: 80 }), coins(50)]);
+  c.sellHolding(0, 2);
+  assert.equal(c.holdings.find(h => h.id === 1044).quantity, 1);
+  assert.equal(c.holdings.find(h => h.id === 995).quantity, 290);
+  undo();
+  assert.equal(c.holdings.find(h => h.id === 1044).quantity, 3);
+  assert.equal(c.holdings.find(h => h.id === 995).quantity, 50);
+});
+
+test('consecutive sales and removals undo individually in reverse order', () => {
+  const { context: c, undo, elements } = setup([hat(), hat({ id: 1050, name: 'Santa', category: 0, quantity: 2 }), coins(50)], ['120', '200']);
+  c.sellHolding(0);
+  c.sellHolding(0);
+  assert.equal(c.holdings.find(h => h.id === 995).quantity, 810);
+  undo();
+  assert.equal(c.holdings.find(h => h.id === 1050).quantity, 2);
+  assert.equal(c.holdings.find(h => h.id === 995).quantity, 410);
+  assert.equal(elements.undoRemove.hidden, false);
+  c.removeItem(c.holdings.findIndex(h => h.id === 1050));
+  undo();
+  undo();
+  assert.equal(c.holdings[0].id, 1044);
+  assert.equal(c.holdings.find(h => h.id === 995).quantity, 50);
+  assert.equal(elements.undoRemove.hidden, true);
+});
+
+test('sale undo removes newly created cash and leaves legacy balances intact', () => {
+  const { context: c, undo } = setup();
+  c.balances = [{ name: 'GE trading capital', category: 5, quantity: 1, unit: 90 }];
+  c.sellHolding(0);
+  assert.equal(c.total(), 360);
+  undo();
+  assert.equal(c.holdings.length, 1);
+  assert.equal(c.holdings[0].id, 1044);
+  assert.equal(c.balances[0].unit, 90);
+});
+
+test('cancelled, invalid and overflowing sales leave the portfolio unchanged', () => {
+  for (const answer of [null, '', 'abc', '-1', '1.5', '9007199254740992', '9007199254740991']) {
+    const { context: c, storage, elements } = setup([hat()], [answer]);
+    c.sellHolding(0);
+    assert.equal(c.holdings.length, 1, String(answer));
+    assert.equal(c.holdings[0].quantity, 3);
+    assert.equal(storage.size, 0);
+    assert.equal(elements.undoRemove.hidden, true);
+  }
+  for (const quantity of [0, -1, 4, 1.5]) {
+    const { context: c, storage } = setup();
+    c.sellHolding(0, quantity);
+    assert.equal(c.holdings[0].quantity, 3);
+    assert.equal(storage.size, 0);
+  }
+});
+
+test('zero-price sales work but zero-quantity holdings cannot be sold', () => {
+  const { context: c, undo } = setup([hat()], ['0']);
+  c.sellHolding(0);
+  assert.equal(c.holdings.length, 0);
+  undo();
+  assert.equal(c.holdings[0].quantity, 3);
+  const empty = setup([hat({ quantity: 0 })]);
+  empty.context.sellHolding(0);
+  assert.equal(empty.storage.size, 0);
+});
+
+test('remove and undo preserve pending editor changes and original order', () => {
+  const { context: c, inputs, undo } = setup([hat(), hat({ id: 1050 })]);
+  inputs.get('[data-q="1"]').value = '7';
+  c.removeItem(0);
+  assert.equal(c.holdings[0].quantity, 7);
+  inputs.get('[data-u="0"]').value = '200';
+  undo();
+  assert.equal(c.holdings[0].id, 1044);
+  assert.equal(c.holdings[1].quantity, 7);
+  assert.equal(c.holdings[1].unit, 200);
+});
+
+test('insufficient cash blocks undo without losing the sale record', () => {
+  const { context: c, inputs, undo, elements } = setup();
+  c.sellHolding(0);
+  inputs.get('[data-q="0"]').value = '1';
+  undo();
+  assert.equal(c.holdings.some(h => h.id === 1044), false);
+  assert.equal(elements.undoRemove.hidden, false);
+  inputs.get('[data-q="0"]').value = '360';
+  undo();
+  assert.equal(c.holdings[0].id, 1044);
+});
+
+test('portfolio replacement clears all sale undo state', () => {
+  const { context: c, undo, elements } = setup();
+  c.sellHolding(0);
+  c.replacePortfolio({ holdings: [], flips: [], balances: [], legacyInvestmentGP: 0, history: [], prefs: {} });
+  undo();
+  assert.equal(c.holdings.length, 0);
+  assert.equal(elements.undoRemove.hidden, true);
+});
+
+test('cost basis is editable, displayed and survives portfolio reload/import', () => {
+  const { context: c, inputs } = setup();
+  inputs.get('[data-c="0"]').value = '80';
+  const edited = c.editedHoldings();
+  assert.equal(edited[0].cost, 80);
+  assert.match(c.editorPriceDetail(edited[0]), /80.*GP/);
+  assert.match(c.editorPriceDetail(edited[0]), /20.*GP/);
+  for (const cost of [0, 80]) {
+    assert.equal(portfolio.readPortfolio(JSON.parse(JSON.stringify([hat({ cost })]))).holdings[0].cost, cost);
+  }
+  for (const cost of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => portfolio.readPortfolio([hat({ cost })]));
+  }
+});
+
+test('sales use Owned cash without merging into Invested coins', () => {
+  const { context: c, undo } = setup([hat({ category: 0 }), coins(50), { ...coins(1000), category: 4 }]);
+  c.sellHolding(0);
+  assert.equal(c.holdings.find(h => h.id === 995 && h.category === 3).quantity, 410);
+  assert.equal(c.holdings.find(h => h.id === 995 && h.category === 4).quantity, 1000);
+  undo();
+  assert.equal(c.holdings.find(h => h.id === 995 && h.category === 3).quantity, 50);
+});
+
+test('undo refuses duplicate restored holdings and overflowing totals without spending cash', () => {
+  const duplicate = setup();
+  duplicate.context.sellHolding(0);
+  duplicate.context.holdings.push(hat());
+  duplicate.context.renderEditor();
+  duplicate.undo();
+  assert.equal(duplicate.context.holdings.find(h => h.id === 995).quantity, 360);
+  assert.equal(duplicate.elements.undoRemove.hidden, false);
+  const overflow = setup([hat({ quantity: 1, unit: Number.MAX_SAFE_INTEGER })], ['0']);
+  overflow.context.sellHolding(0);
+  overflow.context.holdings.push(coins(1));
+  overflow.context.renderEditor();
+  overflow.undo();
+  assert.equal(overflow.context.holdings.length, 1);
+  assert.equal(overflow.context.holdings[0].id, 995);
+  assert.equal(overflow.elements.undoRemove.hidden, false);
+});
+
+test('bad editor costs block actions and blank cost clears an existing basis', () => {
+  for (const value of ['-1', '1.5', 'abc', '9007199254740992']) {
+    const { context: c, inputs, storage } = setup();
+    inputs.get('[data-c="0"]').value = value;
+    c.sellHolding(0);
+    assert.equal(storage.size, 0, value);
+    assert.equal(c.holdings[0].quantity, 3);
+  }
+  const { context: c, inputs } = setup([hat({ cost: 80 })]);
+  inputs.get('[data-c="0"]').value = '';
+  assert.equal(c.editedHoldings()[0].cost, null);
+});
+
+// A minimal DOM adapter runs the production editor and its actual button handlers.
+// Storage, editing, validation, and sale logic remain real; no browser dependency is required.
+class Element {
+  constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; this.attributes = {}; }
+  setAttribute(key, value) { this.attributes[key] = value; }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  hasChildNodes() { return this.children.length > 0; }
+  insertAdjacentHTML(_, html) {
+    for (const match of html.matchAll(/<input\b([^>]*)>/g)) {
+      const input = new Element('input');
+      for (const [, key, value] of match[1].matchAll(/([\w-]+)="([^"]*)"/g)) input.attributes[key] = value;
+      input.value = input.attributes.value ?? '';
+      input.checked = /\bchecked\b/.test(match[1]);
+      this.append(input);
+    }
+  }
+}
+const descendants = element => [element, ...element.children.flatMap(descendants)];
+
+test('Owned and Invested editor Sold buttons sell their row and Coins have no Sold button', () => {
+  const { context: c, elements } = setup([hat({ cost: 80 }), hat({ id: 1050, category: 0 }), coins(50)], ['120', '200']);
+  elements.editor = new Element('div'); elements.investedEditor = new Element('div');
+  c.document.createElement = tag => new Element(tag);
+  c.document.querySelector = selector => {
+    const [, key, value] = selector.match(/^\[([^=]+)="([^"]+)"\]$/);
+    return [elements.editor, elements.investedEditor].flatMap(descendants).find(el => el.attributes[key] === value);
+  };
+  c.itemLabel = () => new Element('span');
+  c.setupItemReorder = () => {};
+  runInNewContext(section('function renderEditor()', 'function renderHistory()'), c);
+  c.renderEditor();
+  const soldButton = row => descendants(row).find(el => el.tag === 'button' && el.textContent === 'Sold');
+  const actions = descendants(elements.investedEditor.children[0]).find(el => el.tag === 'details');
+  assert.ok(actions, 'holding actions use a single closed disclosure menu');
+  assert.equal(actions.open, false);
+  assert.equal(actions.children[0].tag, 'summary');
+  assert.equal(actions.children[0].textContent, 'Actions');
+  assert.equal(actions.children[1].children.length, 3);
+  actions.open = true;
+  assert.ok(soldButton(elements.investedEditor.children[0]));
+  assert.ok(soldButton(elements.editor.children[0]));
+  assert.equal(soldButton(elements.editor.children[1]), undefined);
+  const cost = c.document.querySelector('[data-c="0"]');
+  assert.equal(cost.value, '80');
+  cost.value = '90';
+  soldButton(elements.investedEditor.children[0]).onclick();
+  assert.equal(actions.open, false);
+  assert.equal(c.holdings.some(h => h.id === 1044), false);
+  assert.equal(c.holdings.find(h => h.id === 995).quantity, 410);
+  soldButton(elements.editor.children[0]).onclick();
+  assert.equal(c.holdings.length, 1);
+  assert.equal(c.holdings[0].quantity, 1010);
+  descendants(elements.editor.children[0]).find(el => el.textContent === 'Move to Invested').onclick();
+  assert.equal(c.holdings[0].category, 4);
+  descendants(elements.investedEditor.children[0]).find(el => el.textContent === 'Remove').onclick();
+  assert.equal(c.holdings.length, 0);
+  assert.equal(c.sales.length, 2, 'removing holdings does not remove sales history');
+});
+
+test('sales capture immutable cost and proceeds, persist, and undo only the matching sale', () => {
+  const { context: c, storage, undo, inputs } = setup([hat({ cost: 80 })], ['120', '50']);
+  c.sellHolding(0, 1);
+  assert.equal(c.sales.length, 1);
+  const first = c.sales[0];
+  assert.equal(first.quantity, 1);
+  assert.equal(first.price, 120);
+  assert.equal(first.cost, 80);
+  assert.ok(Number.isFinite(Date.parse(first.date)));
+  inputs.get('[data-c="0"]').value = '100';
+  c.sellHolding(0);
+  assert.equal(c.sales.length, 2);
+  assert.equal(c.sales[0].cost, 80);
+  assert.equal(c.sales[1].cost, 100);
+  assert.equal(JSON.parse(storage.get('rs3-sales')).length, 2);
+  undo();
+  assert.equal(c.sales.length, 1);
+  assert.equal(c.sales[0].saleId, first.saleId);
+  assert.equal(JSON.parse(storage.get('rs3-sales')).length, 1);
+  undo();
+  assert.equal(c.sales.length, 0);
+});
+
+test('cancelled or rejected sales and failed undo do not change recorded history', () => {
+  const cancelled = setup([hat()], [null]);
+  cancelled.context.sellHolding(0);
+  assert.equal(cancelled.context.sales.length, 0);
+  const { context: c, inputs, undo } = setup();
+  c.sellHolding(0);
+  assert.equal(c.sales.length, 1);
+  inputs.get('[data-q="0"]').value = '0';
+  undo();
+  assert.equal(c.sales.length, 1);
+});
+
+const saleRecord = (extra = {}) => ({ saleId: 'sale-1', date: '2026-12-05T15:00:00.000Z', id: 1044, name: 'Hat', category: 4, quantity: 2, price: 120, cost: 80, ...extra });
+
+test('sales calculate ROI and weighted overall profit with explicit unknown and zero costs', () => {
+  assert.equal(typeof portfolio.saleValues, 'function');
+  assert.deepEqual(portfolio.saleValues(saleRecord()), { proceeds: 240, cost: 160, profit: 80, roi: 50 });
+  assert.deepEqual(portfolio.saleValues(saleRecord({ cost: null })), { proceeds: 240, cost: null, profit: null, roi: null });
+  assert.deepEqual(portfolio.saleValues(saleRecord({ cost: 0 })), { proceeds: 240, cost: 0, profit: 240, roi: null });
+  const totals = portfolio.salesSummary([
+    saleRecord(), saleRecord({ quantity: 1, price: 100, cost: 200 }), saleRecord({ price: 1000, cost: null })
+  ]);
+  assert.equal(totals.proceeds, 2340);
+  assert.equal(totals.profit, -20);
+  assert.equal(totals.roi, -20 / 360 * 100);
+  assert.equal(portfolio.salesSummary([saleRecord({ cost: null })]).profit, null);
+  assert.equal(portfolio.salesSummary([]).roi, null);
+});
+
+test('sales validator preserves valid records and rejects malformed or duplicate sales', () => {
+  assert.equal(typeof portfolio.readSales, 'function');
+  assert.deepEqual(portfolio.readSales([saleRecord()]), [saleRecord()]);
+  for (const patch of [{ quantity: 0 }, { quantity: 1.5 }, { price: -1 }, { price: Number.MAX_SAFE_INTEGER }, { cost: -1 }, { date: 'bad' }, { saleId: '' }]) {
+    assert.throws(() => portfolio.readSales([saleRecord(patch)]));
+  }
+  assert.throws(() => portfolio.readSales([saleRecord(), saleRecord()]));
+  assert.throws(() => portfolio.readSales({}));
+});
+
+test('sales survive backups and per-game reload; older portfolios restore an empty history', () => {
+  const { context: c } = setup();
+  runInNewContext(section('const portfolioKeys =', 'const initialPortfolio ='), c);
+  runInNewContext(section('function validatePortfolio(', 'function replacePortfolio('), c);
+  runInNewContext(section('const currentPortfolio =', 'const isPublishedTracker =') + '\nglobalThis.exportCurrent = currentPortfolio;', c);
+  c.sellHolding(0);
+  const backup = JSON.parse(JSON.stringify(c.exportCurrent()));
+  assert.equal(backup.sales.length, 1);
+  const restored = c.validatePortfolio(backup, 'rs3');
+  assert.equal(restored.sales[0].saleId, c.sales[0].saleId);
+  c.storePortfolio(restored, 'rs3');
+  c.storePortfolio(c.validatePortfolio({ holdings: [] }, 'osrs'), 'osrs');
+  assert.equal(c.savedPortfolio('rs3').sales.length, 1);
+  assert.equal(c.savedPortfolio('osrs').sales.length, 0);
+  c.replacePortfolio(c.validatePortfolio({ holdings: [] }, 'rs3'));
+  assert.equal(c.sales.length, 0);
+});
+
+test('sales history renders newest first, profit and ROI, and unknown cost clearly', () => {
+  const { context: c, elements } = setup([]);
+  for (const id of ['salesRows', 'salesSummary', 'salesEmpty']) elements[id] = new Element('div');
+  c.document.createElement = tag => new Element(tag);
+  c.itemLabel = item => { const el = new Element('span'); el.textContent = item.name; return el; };
+  c.sales = [saleRecord({ name: 'Old hat' }), saleRecord({ saleId: 'sale-2', name: 'New hat', date: '2026-12-06T15:00:00.000Z', cost: null })];
+  runInNewContext(section('function renderSales()', 'function renderHistory()'), c);
+  assert.equal(typeof c.renderSales, 'function');
+  c.renderSales();
+  assert.equal(elements.salesRows.children.length, 2);
+  const text = el => descendants(el).map(node => node.textContent ?? '').join(' ');
+  assert.match(text(elements.salesRows.children[0]), /New hat/);
+  assert.ok(text(elements.salesRows.children[0]).includes('2 \u00d7 120 GP/item \u00b7 Invested'));
+  assert.match(text(elements.salesRows.children[0]), /Unknown/);
+  assert.match(text(elements.salesRows.children[1]), /50\.0%/);
+  assert.match(text(elements.salesSummary), /80 GP/);
+  c.sales = [];
+  c.renderSales();
+  assert.equal(elements.salesRows.children.length, 0);
+  assert.equal(elements.salesEmpty.hidden, false);
+});
+
+test('deleting a sale requires confirmation and persists only the selected history change', () => {
+  const { context: c, elements, storage } = setup([hat(), coins(50)]);
+  for (const id of ['salesRows', 'salesSummary', 'salesEmpty']) elements[id] = new Element('div');
+  c.document.createElement = tag => new Element(tag);
+  c.itemLabel = () => new Element('span');
+  c.queueBackup = () => {};
+  const first = saleRecord(), second = saleRecord({ saleId: 'sale-2', date: '2026-12-06T15:00:00.000Z', price: 200 });
+  c.sales = [first, second];
+  const holdings = JSON.stringify(c.holdings);
+  runInNewContext(section('function renderSales()', 'function renderHistory()'), c);
+  c.renderSales();
+  const button = () => descendants(elements.salesRows.children[0]).find(el => el.tag === 'button' && el.textContent === 'Delete');
+  assert.ok(button(), 'each sale has a Delete control');
+  let prompt = '';
+  c.confirm = message => { prompt = message; return false; };
+  button().onclick();
+  assert.match(prompt, /Hat/);
+  assert.equal(c.sales.length, 2);
+  assert.equal(storage.size, 0);
+  c.confirm = () => true;
+  button().onclick();
+  assert.equal(c.sales.length, 1);
+  assert.equal(c.sales[0].saleId, first.saleId);
+  assert.equal(JSON.parse(storage.get('rs3-sales'))[0].saleId, first.saleId);
+  assert.equal(JSON.stringify(c.holdings), holdings);
+  assert.equal(elements.salesRows.children.length, 1);
+  assert.equal(portfolio.salesSummary(c.sales).profit, 80);
+  button().onclick();
+  assert.equal(c.sales.length, 0);
+  assert.equal(elements.salesEmpty.hidden, false);
+  assert.equal(storage.get('rs3-sales'), '[]');
+});

@@ -2,16 +2,16 @@ import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutos
 import { prepareAppUpdate } from './app-updates.js?v=55';
 import {
   INVESTMENTS, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts,
-  ownedCategory, portfolioValues, priceFromTrade, readFlips, readPortfolio, recentTrades, reportedTrades, trackerGame, tradingCapital
-} from './portfolio.js?v=44';
+  ownedCategory, portfolioValues, priceFromTrade, readFlips, readPortfolio, readSales, recentTrades, reportedTrades, saleValues, salesSummary, trackerGame, tradingCapital
+} from './portfolio.js?v=65';
 
 const $ = id => document.getElementById(id);
 const addToInvestments = () => ($('holdingDestination')?.value ?? 'invested') === 'invested';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const game = trackerGame(new URLSearchParams(location.search).get('game') ?? load('rs3-game', 'rs3'));
 const gameKey = (key, id = game.id) => id + '-' + key;
-const portfolioKeys = { holdings: 'holdings', flips: 'flips', balances: 'balances', legacyInvestmentGP: 'legacy-investment-gp', history: 'history', prefs: 'prefs' };
-const portfolioDefaults = { holdings: [], flips: [], balances: [], legacyInvestmentGP: 0, history: [], prefs: { percent: 1, minimum: 100, ids: [1044, 1057, 1050] } };
+const portfolioKeys = { holdings: 'holdings', flips: 'flips', balances: 'balances', legacyInvestmentGP: 'legacy-investment-gp', history: 'history', sales: 'sales', prefs: 'prefs' };
+const portfolioDefaults = { holdings: [], flips: [], balances: [], legacyInvestmentGP: 0, history: [], sales: [], prefs: { percent: 1, minimum: 100, ids: [1044, 1057, 1050] } };
 function savedPortfolio(id) {
   if (localStorage.getItem(gameKey('holdings', id)) === null) return null;
   return Object.fromEntries(Object.entries(portfolioKeys).map(([field, key]) => [field, load(gameKey(key, id), portfolioDefaults[field])]));
@@ -20,15 +20,15 @@ function storePortfolio(portfolio, id) {
   for (const [field, key] of Object.entries(portfolioKeys)) save(gameKey(key, id), portfolio[field]);
 }
 const initialPortfolio = savedPortfolio(game.id);
-let { holdings, flips, balances, legacyInvestmentGP, history, prefs } = initialPortfolio ?? portfolioDefaults;
+let { holdings, flips, balances, legacyInvestmentGP, history, sales, prefs } = initialPortfolio ?? portfolioDefaults;
 let selected = -1, busy = false, market = load(gameKey('market'), null), lastX = null, lastY = null;
 let chartEntries = [];
 let failedRefreshAt = null;
 let appUpdateCheck = null;
 const savedChartHoldingLimit = load('rs3-chart-holding-limit', null);
 let chartHoldingLimit = Number.isSafeInteger(savedChartHoldingLimit) && savedChartHoldingLimit >= 0 ? savedChartHoldingLimit : 5;
-let catalog = load(gameKey('item-catalog'), null), catalogRequest = null, removed = null;
-let removedFlip = null, usingExample = !initialPortfolio;
+let catalog = load(gameKey('item-catalog'), null), catalogRequest = null;
+let removedHistory = [], removedFlip = null, usingExample = !initialPortfolio;
 const gp = v => Math.abs(v) >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.round(v).toLocaleString('en-US');
 const total = (items = holdings, positions = flips) => holdingsValue(items) + tradingCapital(positions, market);
 const pct = (v, t) => t ? 100 * v / t : 0;
@@ -172,7 +172,9 @@ function editedHoldings() {
   const copy = holdings.map((h, i) => {
     const quantity = Number(document.querySelector(`[data-q="${i}"]`).value), unit = h.id === 995 ? 1 : Number(document.querySelector(`[data-u="${i}"]`).value);
     if (!Number.isSafeInteger(quantity) || quantity < 0 || !Number.isSafeInteger(unit) || unit < 0 || !Number.isSafeInteger(quantity * unit)) throw Error('Use nonnegative whole GP and quantities');
-    return { ...h, quantity, unit, automatic: h.id !== 995 && !!document.querySelector(`[data-a="${i}"]`)?.checked };
+    const costInput = document.querySelector(`[data-c="${i}"]`), cost = costInput?.value.trim() ? Number(costInput.value) : null;
+    if (cost !== null && (!Number.isSafeInteger(cost) || cost < 0)) throw Error('Use nonnegative whole GP for cost per item');
+    return { ...h, quantity, unit, cost, automatic: h.id !== 995 && !!document.querySelector(`[data-a="${i}"]`)?.checked };
   });
   if (!Number.isSafeInteger(total(copy))) throw Error('Total too large');
   return copy;
@@ -180,20 +182,22 @@ function editedHoldings() {
 function savePortfolioData() {
   save(gameKey('legacy-investment-gp'), legacyInvestmentGP);
   save(gameKey('holdings'), holdings); save(gameKey('balances'), balances);
+  save(gameKey('sales'), sales);
   if (usingExample) {
     save(gameKey('flips'), flips); save(gameKey('history'), history); save(gameKey('prefs'), prefs);
     usingExample = false; $('exampleNotice').hidden = true;
   }
 }
 function savePortfolio() { savePortfolioData(); snapshot(); render(); renderTrades(); renderMarketSummary(); }
-function addItem(item, invested) {
+function addItem(item, invested, buyPrice = null) {
   try {
     if (hasHolding(holdings, item.id, invested)) return;
+    if (buyPrice !== null && (!Number.isSafeInteger(buyPrice) || buyPrice < 0)) throw Error('Use nonnegative whole GP for cost per item');
     holdings = editedHoldings();
     const automatic = item.id !== 995;
     const trade = automatic ? cachedTrades(item.id, market)[0] : null;
     const q = priceFromTrade(trade);
-    const holding = { id: item.id, name: item.name, category: invested ? INVESTMENTS : ownedCategory(item.id, game.id), quantity: 1, unit: automatic ? (q?.unit ?? 0) : 1, automatic };
+    const holding = { id: item.id, name: item.name, category: invested ? INVESTMENTS : ownedCategory(item.id, game.id), quantity: 1, unit: automatic ? (q?.unit ?? 0) : 1, automatic, cost: buyPrice };
     if (!Number.isSafeInteger(total() + holding.unit)) throw Error('Total too large');
     if (q) { holding.tradeTime = q.time; holding.method = q.method; }
     holdings.unshift(holding);
@@ -217,7 +221,48 @@ function moveHolding(index) {
   } catch (e) { status(e.message); }
 }
 function removeItem(index) {
-  try { holdings = editedHoldings(); removed = { item: holdings[index], index }; holdings.splice(index, 1); savePortfolio(); renderEditor(); searchItems('holdings'); $('undoRemove').hidden = false; status(removed.item.name + ' removed'); } catch (e) { status(e.message); }
+  try {
+    const copy = editedHoldings(), item = copy[index];
+    if (!item) throw Error('Holding unavailable');
+    copy.splice(index, 1);
+    holdings = copy;
+    removedHistory.push({ item, index, isSell: false });
+    savePortfolio(); renderEditor(); searchItems('holdings');
+    $('undoRemove').hidden = false; status(item.name + ' removed');
+  } catch (e) { status(e.message); }
+}
+function sellHolding(index, quantity = null) {
+  try {
+    const copy = editedHoldings(), holding = copy[index];
+    if (!holding || holding.id === 995) throw Error('Choose an item to sell');
+    quantity ??= holding.quantity;
+    if (!Number.isSafeInteger(quantity) || quantity <= 0 || quantity > holding.quantity) throw Error('Use a positive quantity no greater than the holding quantity');
+    const costNote = holding.cost == null ? '' : `\nCost basis: ${gp(holding.cost)} GP/item. Wiki reference profit/loss: ${gp(holding.unit - holding.cost)} GP/item.`;
+    const input = prompt(`Sold ${quantity.toLocaleString()} ${holding.name}. Enter sale price per unit in whole GP.${costNote}`, String(holding.unit));
+    if (input === null) return;
+    if (!/^\d+$/.test(input.trim())) throw Error('Use nonnegative whole GP for the sale price');
+    const price = Number(input), amount = price * quantity;
+    if (!Number.isSafeInteger(price) || !Number.isSafeInteger(amount)) throw Error('Sale amount too large');
+    const costAmount = holding.cost == null ? null : holding.cost * quantity;
+    if (costAmount !== null && !Number.isSafeInteger(costAmount)) throw Error('Cost amount too large');
+    const partial = quantity < holding.quantity;
+    if (partial) copy[index] = { ...holding, quantity: holding.quantity - quantity };
+    else copy.splice(index, 1);
+    const cash = copy.find(h => h.id === 995 && !isInvested(h)), createdCash = !cash && amount > 0;
+    if (cash) {
+      if (!Number.isSafeInteger(cash.quantity + amount)) throw Error('Total too large');
+      cash.quantity += amount;
+    } else if (amount > 0) copy.push({ id: 995, name: 'Coins', category: ownedCategory(995, game.id), quantity: amount, unit: 1, automatic: false });
+    if (!Number.isSafeInteger(total(copy))) throw Error('Total too large');
+    const sale = { saleId: crypto.randomUUID(), date: new Date().toISOString(), id: holding.id, name: holding.name, category: holding.category, quantity, price, cost: holding.cost ?? null };
+    holdings = copy;
+    sales.push(sale);
+    removedHistory.push({ item: { ...holding, quantity }, index, isSell: true, amount, createdCash, partial, saleId: sale.saleId });
+    savePortfolio(); renderEditor(); searchItems('holdings');
+    $('undoRemove').hidden = false;
+    const profit = costAmount === null ? '' : ` · ${gp(Math.abs(amount - costAmount))} GP ${amount >= costAmount ? 'profit' : 'loss'}`;
+    status(`${holding.name} sold for ${gp(amount)} GP${profit}`);
+  } catch (e) { status(e.message); }
 }
 function editedFlips() {
   return readFlips(flips.map((item, i) => {
@@ -344,7 +389,7 @@ function setupItemReorder(row, index, type, name) {
       requestAnimationFrame(() => items.forEach(item => { item.style.transition = ''; item.style.transform = ''; }));
     }
   };
-  const editing = target => target.closest('input,textarea,select,button,[contenteditable]') || target.closest('label')?.querySelector('input[type="checkbox"],input[type="radio"]');
+  const editing = target => target.closest('input,textarea,select,button,summary,[contenteditable]') || target.closest('label')?.querySelector('input[type="checkbox"],input[type="radio"]');
   const mouseMove = event => { if (event.pointerType !== 'touch') move(event); };
   const mouseUp = event => { if (event.pointerType !== 'touch') finish(event); };
   const mouseCancel = event => { if (event.pointerType !== 'touch' && pointer === event.pointerId) clear(); };
@@ -533,12 +578,13 @@ function holdingQuoteIssue(holding) {
   return '';
 }
 function editorPriceDetail(holding) {
-  if (!holding.automatic) return holding.id === 995 ? '1 GP per coin' : 'Manual price';
+  const costDetail = holding.cost == null || holding.id === 995 ? '' : ` · Cost basis: ${gp(holding.cost)} GP/item · Price vs cost: ${gp(holding.unit - holding.cost)} GP/item`;
+  if (!holding.automatic) return (holding.id === 995 ? '1 GP per coin' : 'Manual price') + costDetail;
   const saved = holding.unit ? 'Saved price: ' + gp(holding.unit) + ' GP' : 'No saved price';
   const issue = holdingQuoteIssue(holding);
-  if (issue) return saved + ' · ' + issue;
-  if (holding.tradeTime) return new Date(holding.tradeTime * 1000).toLocaleString() + ' · ' + (holding.method || 'Market quote');
-  return holding.unit ? saved + ' · waiting for a Wiki quote' : 'Waiting for a Wiki trade price';
+  if (issue) return saved + ' · ' + issue + costDetail;
+  if (holding.tradeTime) return new Date(holding.tradeTime * 1000).toLocaleString() + ' · ' + (holding.method || 'Market quote') + costDetail;
+  return (holding.unit ? saved + ' · waiting for a Wiki quote' : 'Waiting for a Wiki trade price') + costDetail;
 }
 function renderHoldingQuoteStatus() {
   holdings.forEach((holding, index) => {
@@ -570,11 +616,19 @@ function renderEditor() {
   holdings.forEach((h, i) => {
     const el = document.createElement('div'), heading = document.createElement('div'), name = itemLabel(h), remove = document.createElement('button'); el.className = 'holding'; heading.className = 'holding-heading';
     el.dataset.holdingIndex = i;
-    const actions = document.createElement('div'), move = document.createElement('button'), destination = isInvested(h) ? 'Owned' : 'Invested';
-    actions.className = 'holding-actions';
-    move.type = 'button'; move.textContent = 'Move to ' + destination; move.setAttribute('aria-label', 'Move ' + h.name + ' to ' + destination); move.onclick = () => moveHolding(i);
-    remove.type = 'button'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', 'Remove ' + h.name); remove.onclick = () => removeItem(i); actions.append(move, remove); heading.append(name, actions); el.append(heading);
+    const actions = document.createElement('details'), trigger = document.createElement('summary'), menu = document.createElement('div'), move = document.createElement('button'), destination = isInvested(h) ? 'Owned' : 'Invested';
+    actions.className = 'holding-actions'; actions.open = false; actions.setAttribute('name', 'holding-actions');
+    trigger.textContent = 'Actions'; trigger.setAttribute('aria-label', 'Actions for ' + h.name); menu.className = 'holding-action-menu';
+    actions.append(trigger, menu);
+    actions.onkeydown = event => { if (event.key === 'Escape') { actions.open = false; trigger.focus(); } };
+    move.type = 'button'; move.textContent = 'Move to ' + destination; move.setAttribute('aria-label', 'Move ' + h.name + ' to ' + destination); move.onclick = () => { actions.open = false; moveHolding(i); };
+    if (h.id !== 995) {
+      const sold = document.createElement('button');
+      sold.type = 'button'; sold.textContent = 'Sold'; sold.setAttribute('aria-label', 'Record sale of ' + h.name); sold.onclick = () => { actions.open = false; sellHolding(i); }; menu.append(sold);
+    }
+    remove.type = 'button'; remove.textContent = 'Remove'; remove.setAttribute('aria-label', 'Remove ' + h.name); remove.onclick = () => { actions.open = false; removeItem(i); }; menu.append(move, remove); heading.append(name, actions); el.append(heading);
     el.insertAdjacentHTML('beforeend', `<div class="fields"><label>Quantity<input type="number" min="0" step="1" data-q="${i}" value="${h.quantity}"></label><label>Unit GP<input type="number" min="0" step="1" data-u="${i}" value="${h.unit}" ${h.id === 995 ? 'readonly' : ''}></label></div>${h.id !== 995 ? `<label class="check"><input type="checkbox" data-a="${i}" ${h.automatic ? 'checked' : ''}>Automatic Wiki pricing</label>` : ''}`);
+    if (h.id !== 995) el.insertAdjacentHTML('beforeend', `<label>Cost per item (GP, optional)<input type="number" min="0" step="1" data-c="${i}" value="${h.cost ?? ''}"></label>`);
     const detail = document.createElement('small'); detail.className = 'muted'; detail.textContent = editorPriceDetail(h); el.append(detail);
     (isInvested(h) && invested ? invested : owned).append(el); setupItemReorder(el, i, 'holding', h.name);
   });
@@ -584,9 +638,51 @@ function renderEditor() {
     }
   }
 }
-function renderHistory() { const s = $('historyChart'), ns = 'http://www.w3.org/2000/svg'; s.replaceChildren(); const rows = $('historyRows'); rows.replaceChildren(); if (!history.length) return; const vs = history.map(x => x.value), min = Math.min(...vs), max = Math.max(...vs), span = max - min || Math.max(max * .01, 1), coords = vs.map((v, i) => [history.length === 1 ? 160 : 16 + i / (history.length - 1) * 288, 140 - (v - min) / span * 120]); const p = document.createElementNS(ns, 'polyline'); p.setAttribute('points', coords.map(x => x.join(',')).join(' ')); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#16803d'); p.setAttribute('stroke-width', '3'); s.append(p); const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', coords.at(-1)[0]); c.setAttribute('cy', coords.at(-1)[1]); c.setAttribute('r', 4); c.setAttribute('fill', '#16803d'); s.append(c); history.slice(-10).reverse().forEach(h => { const row = document.createElement('div'); row.className = 'hist'; const d = document.createElement('span'), v = document.createElement('strong'); d.textContent = h.date; v.textContent = gp(h.value) + ' GP'; row.append(d, v); rows.append(row); }); }
+function renderSales() {
+  const rows = $('salesRows'), summary = $('salesSummary');
+  rows.replaceChildren(); summary.replaceChildren();
+  rows.hidden = summary.hidden = sales.length === 0;
+  $('salesEmpty').hidden = sales.length > 0;
+  const money = value => value === null ? 'Unknown' : gp(value) + ' GP';
+  const profit = value => value > 0 ? '+' + money(value) : money(value);
+  const roi = (value, unknown = false) => value === null ? (unknown ? 'Unknown' : 'N/A') : value.toFixed(1) + '%';
+  function details(parent, entries, className = 'sales-values') {
+    const list = document.createElement('dl'); list.className = className;
+    for (const [label, value, result] of entries) {
+      const cell = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.className = 'muted'; dt.textContent = label; dd.textContent = value;
+      if (result != null) dd.dataset.result = result > 0 ? 'gain' : result < 0 ? 'loss' : 'neutral';
+      cell.append(dt, dd); list.append(cell);
+    }
+    parent.append(list);
+  }
+  const totals = salesSummary(sales);
+  details(summary, [['Realized profit / loss', profit(totals.profit), totals.profit], ['Overall ROI', roi(totals.roi, totals.profit === null), totals.roi], ['Total proceeds', money(totals.proceeds)], ['Sales', sales.length.toLocaleString()]], 'sales-totals');
+  for (const sale of [...sales].sort((a, b) => Date.parse(b.date) - Date.parse(a.date))) {
+    const row = document.createElement('li'), heading = document.createElement('div'), time = document.createElement('time'), note = document.createElement('span');
+    row.className = 'sales-row'; heading.className = 'sales-heading';
+    time.dateTime = sale.date; time.textContent = new Date(sale.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); time.title = new Date(sale.date).toLocaleString();
+    note.className = 'muted'; note.textContent = `${sale.quantity.toLocaleString()} \u00d7 ${gp(sale.price)} GP/item \u00b7 ${isInvested(sale) ? 'Invested' : 'Owned'}`;
+    const actions = document.createElement('div'), remove = document.createElement('button');
+    actions.className = 'sales-row-actions'; remove.type = 'button'; remove.textContent = 'Delete';
+    remove.setAttribute('aria-label', 'Delete sale of ' + sale.name + ' on ' + time.textContent);
+    remove.onclick = () => {
+      if (!confirm(`Delete this sale of ${sale.name} from sales history? This cannot be undone. Holdings and Coins will stay unchanged.`)) return;
+      try {
+        const remaining = sales.filter(entry => entry.saleId !== sale.saleId);
+        save(gameKey('sales'), remaining); sales = remaining;
+        queueBackup(); renderSales(); status('Sale deleted from history');
+      } catch (error) { status('Could not delete sale: ' + error.message); }
+    };
+    actions.append(time, remove); heading.append(itemLabel(sale), actions); row.append(heading, note);
+    const values = saleValues(sale);
+    details(row, [['Proceeds', money(values.proceeds)], ['Total cost', money(values.cost)], ['Profit / loss', profit(values.profit), values.profit], ['ROI', roi(values.roi, values.cost === null), values.roi]]);
+    rows.append(row);
+  }
+}
+function renderHistory() { renderSales(); const s = $('historyChart'), ns = 'http://www.w3.org/2000/svg'; s.replaceChildren(); const rows = $('historyRows'); rows.replaceChildren(); if (!history.length) return; const vs = history.map(x => x.value), min = Math.min(...vs), max = Math.max(...vs), span = max - min || Math.max(max * .01, 1), coords = vs.map((v, i) => [history.length === 1 ? 160 : 16 + i / (history.length - 1) * 288, 140 - (v - min) / span * 120]); const p = document.createElementNS(ns, 'polyline'); p.setAttribute('points', coords.map(x => x.join(',')).join(' ')); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#16803d'); p.setAttribute('stroke-width', '3'); s.append(p); const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', coords.at(-1)[0]); c.setAttribute('cy', coords.at(-1)[1]); c.setAttribute('r', 4); c.setAttribute('fill', '#16803d'); s.append(c); history.slice(-10).reverse().forEach(h => { const row = document.createElement('div'); row.className = 'hist'; const d = document.createElement('span'), v = document.createElement('strong'); d.textContent = h.date; v.textContent = gp(h.value) + ' GP'; row.append(d, v); rows.append(row); }); }
 $('saveHoldings').onclick = () => { try { holdings = editedHoldings(); savePortfolio(); status('Holdings saved locally. Automatic prices update on refresh.') } catch (e) { status(e.message) } };
-const currentPortfolio = () => ({ holdings, flips, balances, legacyInvestmentGP, history, prefs });
+const currentPortfolio = () => ({ holdings, flips, balances, legacyInvestmentGP, history, sales, prefs });
 const savedPortfolios = () => ({ rs3: savedPortfolio('rs3'), osrs: savedPortfolio('osrs') });
 function backupFile(portfolios = { ...savedPortfolios(), [game.id]: currentPortfolio() }) {
   return new File([JSON.stringify({ portfolios }, null, 2)], 'rs3-portfolio-backup.json', { type: 'application/json' });
@@ -683,11 +779,11 @@ function validatePortfolio(x, id) {
   const quotes = id === game.id ? market : load(gameKey('market', id), null);
   if (!Number.isSafeInteger(holdingsValue(restored.holdings) + tradingCapital(restoredFlips, quotes))) throw Error('Total too large');
   const restoredHistory = Array.isArray(x.history) ? x.history.filter(v => v && /^\d{4}-\d{2}-\d{2}$/.test(v.date) && Number.isSafeInteger(v.value) && v.value >= 0).slice(-730) : [];
-  return { ...restored, flips: restoredFlips, history: restoredHistory, prefs: x.prefs ?? load(gameKey('prefs', id), portfolioDefaults.prefs) };
+  return { ...restored, flips: restoredFlips, history: restoredHistory, sales: readSales(x.sales ?? []), prefs: x.prefs ?? load(gameKey('prefs', id), portfolioDefaults.prefs) };
 }
 function replacePortfolio(portfolio) {
-  ({ holdings, flips, balances, legacyInvestmentGP, history, prefs } = portfolio);
-  removed = null; removedFlip = null; $('undoRemove').hidden = true;
+  ({ holdings, flips, balances, legacyInvestmentGP, history, sales = [], prefs } = portfolio);
+  removedHistory = []; removedFlip = null; $('undoRemove').hidden = true;
 }
 function saveReplacement(message) {
   storePortfolio(currentPortfolio(), game.id); usingExample = false; $('exampleNotice').hidden = true;
@@ -749,7 +845,7 @@ if (typeof window.showOpenFilePicker === 'function') {
 $('clearPortfolio').onclick = () => {
   const backupWarning = isPublishedTracker ? ' A linked autosave backup may also be updated.'
     : $('stopAutoBackup').hidden ? '' : ' The test backup may also be updated.';
-  if ((!usingExample || !$('stopAutoBackup').hidden) && !confirm('Clear all holdings, active flips, balances, and wealth history?' + backupWarning)) return;
+  if ((!usingExample || !$('stopAutoBackup').hidden) && !confirm('Clear all holdings, active flips, balances, sales, and wealth history?' + backupWarning)) return;
   replacePortfolio(validatePortfolio({ holdings: [] }, game.id));
   saveReplacement('Portfolio cleared · add items under Holdings or Flipping');
 };
@@ -770,7 +866,30 @@ $('undoFlipRemove').onclick = () => {
   } catch (e) { status(e.message); }
 };
 $('undoRemove').onclick = () => {
-  try { if (!removed) return; if (hasHolding(holdings, removed.item.id, isInvested(removed.item))) throw Error('This item is already tracked in that section'); holdings = editedHoldings(); if (!Number.isSafeInteger(total() + removed.item.unit * removed.item.quantity)) throw Error('Total too large'); holdings.splice(removed.index, 0, removed.item); savePortfolio(); renderEditor(); searchItems('holdings'); removed = null; $('undoRemove').hidden = true; status('Item restored'); } catch (e) { status(e.message); }
+  try {
+    const removed = removedHistory.at(-1);
+    if (!removed) return;
+    const copy = editedHoldings(), holding = removed.item;
+    const existing = copy.find(h => h.id === holding.id && isInvested(h) === isInvested(holding));
+    if (existing && (!removed.isSell || !removed.partial)) throw Error('This item is already tracked in that section');
+    if (removed.isSell && removed.amount > 0) {
+      const cashIndex = copy.findIndex(h => h.id === 995 && !isInvested(h)), cash = copy[cashIndex];
+      if (!cash || cash.quantity < removed.amount) throw Error('Not enough Coins to undo this sale');
+      cash.quantity -= removed.amount;
+      if (removed.createdCash && cash.quantity === 0) copy.splice(cashIndex, 1);
+    }
+    if (existing) {
+      if (!Number.isSafeInteger(existing.quantity + holding.quantity)) throw Error('Quantity too large');
+      existing.quantity += holding.quantity;
+    } else copy.splice(removed.index, 0, { ...holding });
+    if (!Number.isSafeInteger(total(copy))) throw Error('Total too large');
+    if (removed.isSell) sales = sales.filter(sale => sale.saleId !== removed.saleId);
+    holdings = copy;
+    removedHistory.pop();
+    savePortfolio(); renderEditor(); searchItems('holdings');
+    $('undoRemove').hidden = removedHistory.length === 0;
+    status(removed.isSell ? 'Sale undone; item restored and proceeds deducted' : 'Item restored');
+  } catch (e) { status(e.message); }
 };
 const tabs = document.querySelectorAll('#app button[data-page]');
 const pages = [...document.querySelectorAll('#app .page')];
@@ -918,6 +1037,7 @@ $('pie').addEventListener('click', e => { if (!e.target.classList.contains('slic
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(e => status('Offline setup failed: ' + e.message));
 if (usingExample) loadExample();
 else {
+  sales = readSales(sales);
   const restored = readPortfolio(holdings, balances, legacyInvestmentGP, game.id);
   holdings = restored.holdings; balances = restored.balances; legacyInvestmentGP = restored.legacyInvestmentGP;
   if (!Number.isSafeInteger(total())) market = null;
