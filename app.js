@@ -3,7 +3,7 @@ import { prepareAppUpdate } from './app-updates.js?v=55';
 import {
   INVESTMENTS, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts,
   ownedCategory, portfolioValues, priceFromTrade, readFlips, readPortfolio, readSales, recentTrades, reportedTrades, saleValues, salesSummary, trackerGame, tradingCapital
-} from './portfolio.js?v=65';
+} from './portfolio.js?v=79';
 
 const $ = id => document.getElementById(id);
 const addToInvestments = () => ($('holdingDestination')?.value ?? 'invested') === 'invested';

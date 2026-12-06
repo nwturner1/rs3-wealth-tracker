@@ -48,6 +48,10 @@ test('Owned items includes legacy collectibles, other rares, and ordinary holdin
   assert.deepEqual(portfolioValues(holdings, 6000), {
     owned: 86_000, cash: 17_000, investments: 10_000, trading: 6000, total: 119_000
   });
+  const cash = buildChartEntries(holdings, portfolioValues(holdings, 6000), 5).find(entry => entry.label === 'Cash');
+  assert.ok(cash);
+  assert.equal(cash.value, 17_000);
+  assert.deepEqual(cash.details.map(item => item.label), ['Coins', 'Spirit shards']);
 });
 
 test('an item assigned to Invested contributes to Investments instead of Owned items', () => {
@@ -70,7 +74,7 @@ test('the chart limits individual holdings and preserves the full group totals',
   const values = portfolioValues(holdings, 5000);
   const entries = buildChartEntries(holdings, values, 1);
   assert.deepEqual(entries.map(({label,value}) => [label,value]), [
-    ['Cash and spirit shards', 12_000], ['Investments', 10_000],
+    ['Cash', 12_000], ['Investments', 10_000],
     ['GE trading capital', 5000], ['Magic logs', 4000], ['Other holdings', 3800]
   ]);
   assert.deepEqual(entries.find(entry => entry.label === 'Investments').details.map(item => item.label), ['Blood rune']);

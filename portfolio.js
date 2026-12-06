@@ -8,7 +8,7 @@ export const trackerGame=id=>id==='osrs'?games.osrs:games.rs3;
 const MAX_QUOTE_AGE=7*86400;
 const holdingColors=['#16803d','#ef4444','#8b5cf6','#be185d','#0f766e'];
 const chartGroups=[
-  {group:'cash',label:'Cash and spirit shards',color:'#d9aa20'},
+  {group:'cash',label:'Cash',color:'#d9aa20'},
   {group:'investments',label:'Investments',color:'#0891b2'},
   {group:'trading',label:'GE trading capital',color:'#2563eb'}
 ];
@@ -105,7 +105,7 @@ export function buildChartEntries(holdings,values,limit,game='rs3'){
     ...item,color:holdingColors[i]??`hsl(${i*137.508%360}, 62%, 46%)`
   }));
   for(const {group,label,color} of chartGroups){
-    entries.push({label:group==='cash'&&game==='osrs'?'Cash':label,value:values[group],color,
+    entries.push({label,value:values[group],color,
       details:positions.filter(item=>item.group===group).slice(0,limit)});
   }
   const other=owned.slice(limit).reduce((sum,item)=>sum+item.value,0);
