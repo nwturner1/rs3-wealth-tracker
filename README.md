@@ -23,9 +23,13 @@ Automatic prices use the latest buy/sell midpoint, falling back to a single quot
 
 Your portfolio is saved in your browser. Use **Settings** to save or restore a backup before clearing browser data or moving to another device. One backup can hold both game portfolios.
 
-Where supported, you can enable autosave to a backup file in your OneDrive folder. Restore the latest backup before editing on another device.
+**On desktop, prefer local file autosave when your browser supports it.** Under **Settings → Backup → Windows autosave**, choose **Enable autosave** and select a backup file. This is the simpler option: the tracker updates the file directly without a separate Microsoft sign-in. Choose a file in your synced OneDrive folder if you want OneDrive to keep a cloud copy.
 
-For mobile or desktop cloud backup, use **Settings → Backup → OneDrive autosave → Connect OneDrive** and sign in with a personal Microsoft account. Cloud uploads are optional; edits always save locally first. Pending backups survive offline use and upload when the app is online again. A different cloud backup pauses syncing until you explicitly restore it. Desktop file autosave and manual JSON backups remain available.
+**For browsers without local file autosave, particularly mobile browsers, use optional direct OneDrive autosave.** Choose **Settings → Backup → OneDrive autosave → Connect OneDrive** and sign in with a personal Microsoft account. Edits save on this device first, and pending backups survive offline use. Keep or reopen the app online to finish uploads; a closed or suspended mobile app cannot upload in the background. Settings shows pending changes, errors and the last successful backup, with reconnect and retry controls when needed.
+
+Direct OneDrive autosave stores its backup in the application's OneDrive **Apps** folder. To share that backup with desktop file autosave, select that same file in your locally synced OneDrive folder; a backup saved elsewhere is a separate file. Restore the latest backup before editing on another device and allow OneDrive to finish syncing. A different cloud backup pauses automatic uploads until you explicitly restore it.
+
+Manual **Download a copy** and **Choose file** import remain available with either method. **Clear all items** is disabled while either autosave method is enabled.
 
 See [OneDrive setup and live mobile testing](docs/onedrive.md) for authentication, deployment and recovery checks.
 

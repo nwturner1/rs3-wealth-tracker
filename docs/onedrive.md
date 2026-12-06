@@ -2,6 +2,8 @@
 
 OneDrive is optional and runs entirely in the browser on GitHub Pages. There is no backend, client secret or paid hosting service. The integration requests only Microsoft Graph delegated `Files.ReadWrite.AppFolder`, alongside MSAL's standard OpenID Connect scopes, for personal Microsoft accounts.
 
+Prefer local file autosave on desktop browsers that support it: it updates a chosen backup directly and avoids a separate Microsoft sign-in. A file in the desktop OneDrive sync folder can still receive cloud protection through OneDrive itself. Direct OneDrive autosave primarily serves browsers without local file autosave, particularly mobile browsers. Its backup lives in the application's OneDrive Apps folder; desktop file autosave must select that same synced file if both methods are to share a backup.
+
 ## Configuration and deployment
 
 The public Entra client ID is `9cefd23f-3946-47aa-969f-da26aab56e1b`, the authority is `https://login.microsoftonline.com/consumers`, and the registered **SPA** callback must remain exactly `https://nwturner1.github.io/rs3-wealth-tracker/redirect.html`. Do not enable an implicit flow or add a client secret. The app uses MSAL Browser 5.31.0's authorization-code flow with PKCE. Work/school accounts and broader file scopes are not supported.
