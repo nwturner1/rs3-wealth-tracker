@@ -1,4 +1,4 @@
-import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=88';
+import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutosave, usesSharedBackup } from './backup-autosave.js?v=92';
 import { prepareAppUpdate } from './app-updates.js?v=55';
 import { openDialog, closeDialog } from './shared-dialog.js?v=81';
 import {

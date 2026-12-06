@@ -25,6 +25,8 @@ Your portfolio is saved in your browser. Use **Settings** to save or restore a b
 
 Where supported, you can enable autosave to a backup file in your OneDrive folder. Restore the latest backup before editing on another device.
 
+If autosave loses file access, a notice appears on the current page with an **Allow file access** button. Changes still save locally while access is paused; granting access resumes backup updates.
+
 ## Run locally
 
 There is no build step. Serve the project folder with a local web server. For example, if you have Python installed:

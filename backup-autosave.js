@@ -59,6 +59,8 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
 
   const choose=document.getElementById('chooseAutoBackup');
   const resume=document.getElementById('resumeAutoBackup');
+  const accessNotice=document.getElementById('autosaveAccessNotice');
+  const resumeNotice=document.getElementById('resumeAutoBackupNotice');
   const restoreFile=document.getElementById('restoreAutoBackup');
   const stop=document.getElementById('stopAutoBackup');
   const message=document.getElementById('autoBackupStatus');
@@ -74,6 +76,8 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
     choose.textContent=previewFile?'Enable test autosave':link?'Choose another file':'Enable autosave';
     choose.hidden=!!(previewFile&&link);
     resume.hidden=!link||!permissionNeeded;
+    accessNotice.hidden=!link||!permissionNeeded;
+    resumeNotice.disabled=busy;
     restoreFile.hidden=!link||!conflict||permissionNeeded;
     stop.hidden=!link;
     clear.disabled=busy||!!link;
@@ -138,7 +142,10 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
     try{
       await task();
     }catch(error){
-      if(error.name!=='AbortError')tell('Autosave could not update the backup. Check file access or choose another file.');
+      if(link&&['NotAllowedError','SecurityError'].includes(error.name)){
+        permissionNeeded=true;
+        tell('Allow file access to resume autosave.');
+      }else if(error.name!=='AbortError')tell('Autosave could not update the backup. Check file access or choose another file.');
     }finally{
       busy=false;
       showControls();
@@ -160,7 +167,7 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
     conflict=false;
     await sync();
   });
-  resume.onclick=()=>run(async()=>{
+  resume.onclick=resumeNotice.onclick=()=>run(async()=>{
     permissionNeeded=(await link.handle.requestPermission(fileAccess))!=='granted';
     if(permissionNeeded){tell('File access is required to resume autosave.');return;}
     await sync();
@@ -182,6 +189,7 @@ export function setupBackupAutosave({serialize,restore,previewFile}){
     tell('Autosave off.');
   });
   window.addEventListener('focus',()=>{if(link)queue();});
+  document.addEventListener('visibilitychange',()=>{if(link&&!document.hidden)queue();});
   run(async()=>{
     const saved=await transaction('readonly',store=>store.get('backup'));
     if(saved)link=previewFile?{handle:await previewFile(),hash:saved.hash}:saved;

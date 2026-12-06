@@ -17,6 +17,114 @@ function navigation(page) {
   return page.getByRole('navigation', { name: 'Views' }).filter({ visible: true });
 }
 
+async function simulateAutosavePermissions(page) {
+  await page.addInitScript(() => {
+    const query = FileSystemFileHandle.prototype.queryPermission;
+    const request = FileSystemFileHandle.prototype.requestPermission;
+    const write = FileSystemFileHandle.prototype.createWritable;
+    window.fileAccessRequests = 0;
+    FileSystemFileHandle.prototype.queryPermission = function (options) {
+      return this.name === 'rs3-preview-backup.json'
+        ? Promise.resolve(localStorage.getItem('test-file-access') ?? 'granted') : query.call(this, options);
+    };
+    FileSystemFileHandle.prototype.requestPermission = function (options) {
+      if (this.name !== 'rs3-preview-backup.json') return request.call(this, options);
+      window.fileAccessRequests++;
+      const result = window.fileAccessResult ?? 'granted';
+      localStorage.setItem('test-file-access', result);
+      return Promise.resolve(result);
+    };
+    FileSystemFileHandle.prototype.createWritable = function (options) {
+      if (this.name === 'rs3-preview-backup.json' && window.failBackupWrite) throw new DOMException('File access expired', 'NotAllowedError');
+      return write.call(this, options);
+    };
+  });
+}
+
+for (const loss of ['permission check', 'write failure']) {
+test(`lost autosave access at ${loss} prompts on the current page and resumes from the notice`, async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File-handle permissions are available in Chromium.');
+  await simulateAutosavePermissions(page);
+  await page.goto('/');
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable test autosave', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
+  await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
+  await page.getByRole('button', { name: 'Actions for Test hat', exact: true }).click();
+  await page.evaluate(loss => {
+    if (loss === 'permission check') localStorage.setItem('test-file-access', 'prompt');
+    else window.failBackupWrite = true;
+  }, loss);
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: /Delete sale of Test hat/ }).click();
+  const notice = page.locator('#autosaveAccessNotice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Autosave paused');
+  await expect(page.locator('#history')).toBeVisible();
+  expect(await page.evaluate(() => window.fileAccessRequests)).toBe(0);
+  const readSales = () => page.evaluate(async () => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
+    return JSON.parse(await (await handle.getFile()).text()).portfolios.rs3.sales;
+  });
+  expect(await readSales()).toHaveLength(1);
+  await page.evaluate(() => { window.failBackupWrite = false; });
+  await notice.getByRole('button', { name: 'Allow file access', exact: true }).click();
+  await expect(notice).toBeHidden();
+  await expect.poll(async () => (await readSales()).length).toBe(0);
+  expect(await page.evaluate(() => window.fileAccessRequests)).toBe(1);
+});
+}
+
+test('returning to the app detects expired access without opening a permission prompt', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File-handle permissions are available in Chromium.');
+  await simulateAutosavePermissions(page);
+  await page.goto('/');
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable test autosave', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
+  await navigation(page).getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await page.evaluate(() => {
+    localStorage.setItem('test-file-access', 'prompt');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('#autosaveAccessNotice')).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem('test-file-access', 'granted');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(page.locator('#autosaveAccessNotice')).toBeHidden();
+  expect(await page.evaluate(() => window.fileAccessRequests)).toBe(0);
+});
+
+test('startup permission notice stays available after denial and disappears when autosave stops', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File-handle permissions are available in Chromium.');
+  await simulateAutosavePermissions(page);
+  await page.goto('/');
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable test autosave', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
+  await page.evaluate(() => localStorage.setItem('test-file-access', 'prompt'));
+  await navigation(page).getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await page.reload();
+  const notice = page.locator('#autosaveAccessNotice');
+  await expect(notice).toBeVisible();
+  await page.evaluate(() => { window.fileAccessResult = 'denied'; });
+  await notice.getByRole('button', { name: 'Allow file access', exact: true }).click();
+  await expect(notice).toBeVisible();
+  await expect(notice.getByRole('button')).toBeEnabled();
+  await page.setViewportSize({ width: 390, height: 500 });
+  await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  const bounds = await notice.boundingBox();
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.y + bounds.height).toBeLessThan(500 - 60);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Turn off autosave', exact: true }).click();
+  await expect(notice).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Clear all items', exact: true })).toBeEnabled();
+});
+
 for (const unavailable of [false, true]) {
   test(`Custom dates opens the start-date picker without selecting date text${unavailable ? ' when unavailable' : ''}`, async ({ page }) => {
     await page.goto('/');
