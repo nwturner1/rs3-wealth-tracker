@@ -6,6 +6,14 @@ const graph = 'https://graph.microsoft.com/v1.0/me/drive';
 const name = 'rs3-portfolio-backup.json';
 const item = { id: 'file!1', eTag: '"v1"', size: 2, '@microsoft.graph.downloadUrl': 'https://files.1drv.com/temporary' };
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
+test('request failures identify the operation without exposing response bodies or URLs', async () => {
+  await assert.rejects(setup([json({ error: 'secret' }, 400)]).provider.read(), {
+    code: 'remote_error', status: 400, operation: 'app folder',
+  });
+  await assert.rejects(setup([new TypeError('secret URL')]).provider.read(), {
+    code: 'transient', operation: 'app folder', reason: 'network',
+  });
+});
 function setup(responses, options = {}) {
   const calls = [];
   const provider = createOneDriveProvider({ getToken: async () => 'secret', fetch: async (url, init) => {

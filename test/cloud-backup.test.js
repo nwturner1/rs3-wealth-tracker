@@ -2,6 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCloudBackup } from '../cloud-backup.js';
 
+test('online failures report safe operation/status details instead of claiming no connection', async () => {
+  const f = fixture();
+  f.provider.read = async () => { throw Object.assign(Error('secret token'), { code: 'remote_error', status: 400, operation: 'app folder' }); };
+  const a = f.make(); a.enable(); a.attach('A'); await a.sync();
+  assert.match(a.getState().message, /app folder.*HTTP 400/);
+  assert.doesNotMatch(a.getState().message, /secret|connection is available/);
+  assert.equal(a.getState().pending, true);
+  assert.equal(f.timers.size, 1);
+});
+
 function fixture(storage = new Map()) {
   let local = '{"value":1}', connected = true, time = 100;
   let remote = { text: null, version: null }, writes = [], timers = new Map(), next = 0;

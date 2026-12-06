@@ -133,6 +133,7 @@ test('foreground checks respect the upload retry deadline', async ({ page, previ
   cloud.failWrites = 1; cloud.retrySeconds = 5;
   await editCoins(page, 25);
   await expect.poll(async () => !!(await state(page)).retryAt).toBe(true);
+  await expect(page.locator('#oneDriveStatus')).toContainText('backup upload failed (HTTP 503)');
   const attempts = cloud.graphRequests.filter(request => request.method === 'PUT').length;
   await page.evaluate(async () => { window.dispatchEvent(new Event('focus')); await new Promise(resolve => setTimeout(resolve, 100)); });
   expect(cloud.graphRequests.filter(request => request.method === 'PUT').length).toBe(attempts);

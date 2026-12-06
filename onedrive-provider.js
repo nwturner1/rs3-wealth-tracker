@@ -41,7 +41,7 @@ function retryDelay(response) {
 export function createOneDriveProvider({ getToken, fetch = globalThis.fetch, timeoutMs = 30000 } = {}) {
   if (typeof getToken !== 'function' || typeof fetch !== 'function') throw new TypeError('OneDrive requires getToken and fetch.');
 
-  async function request(url, { anonymous = false, missing = false, missingConflict = false, json = false, ...init } = {}) {
+  async function request(url, { operation, anonymous = false, missing = false, missingConflict = false, json = false, ...init } = {}) {
     const token = anonymous ? null : await getToken();
     if (!anonymous && (typeof token !== 'string' || !token)) throw failure('auth_required', 'Reconnect OneDrive to continue.');
     const controller = new AbortController();
@@ -94,13 +94,15 @@ export function createOneDriveProvider({ getToken, fetch = globalThis.fetch, tim
       if (!json) return text;
       try { return JSON.parse(text); } catch { throw failure('invalid_response', 'OneDrive returned invalid file information.'); }
     } catch (error) {
-      if (error?.code && typeof error.code === 'string') throw error;
-      throw failure('transient', 'OneDrive is temporarily unavailable. Your backup is still pending.', { retryAfter: 1000 });
+      if (error?.code && typeof error.code === 'string') throw Object.assign(error, { operation });
+      throw failure('transient', 'OneDrive is temporarily unavailable. Your backup is still pending.', {
+        retryAfter: 1000, operation, reason: controller.signal.aborted ? 'timeout' : 'network',
+      });
     } finally { clearTimeout(timer); }
   }
 
   async function appFolder() {
-    const item = await request(`${DRIVE}/special/approot`, { json: true });
+    const item = await request(`${DRIVE}/special/approot`, { json: true, operation: 'app folder' });
     if (typeof item?.id !== 'string' || !item.id.trim()) throw failure('invalid_response', 'OneDrive did not provide an app folder.');
     return `${DRIVE}/items/${encodeURIComponent(item.id)}:/${FILE}`;
   }
@@ -109,16 +111,16 @@ export function createOneDriveProvider({ getToken, fetch = globalThis.fetch, tim
     id: 'onedrive',
     async read() {
       const path = await appFolder();
-      const item = await request(path + SELECT, { json: true, missing: true });
+      const item = await request(path + SELECT, { json: true, missing: true, operation: 'backup metadata' });
       if (item === null) return { text: null, version: null };
       const version = versionOf(item);
       if (typeof item.size !== 'number' || !Number.isSafeInteger(item.size) || item.size < 0) {
         throw failure('invalid_response', 'OneDrive did not provide a valid backup size.');
       }
       if (item.size > MAX_BYTES) throw failure('too_large', 'The OneDrive backup is too large.');
-      const text = await request(downloadUrl(item['@microsoft.graph.downloadUrl']), { anonymous: true });
+      const text = await request(downloadUrl(item['@microsoft.graph.downloadUrl']), { anonymous: true, operation: 'backup download' });
       // Do not pair content with a newer version if another client wrote during download.
-      const current = versionOf(await request(path + SELECT, { json: true, missingConflict: true }));
+      const current = versionOf(await request(path + SELECT, { json: true, missingConflict: true, operation: 'backup version check' }));
       if (current.id !== version.id || current.eTag !== version.eTag) {
         throw failure('conflict', 'The OneDrive backup changed while downloading. Try again.');
       }
@@ -137,7 +139,7 @@ export function createOneDriveProvider({ getToken, fetch = globalThis.fetch, tim
         url = `${DRIVE}/items/${encodeURIComponent(expected.id)}/content`;
         headers['If-Match'] = expected.eTag;
       }
-      const result = versionOf(await request(url, { method: 'PUT', headers, body: text, json: true, missingConflict: true }));
+      const result = versionOf(await request(url, { method: 'PUT', headers, body: text, json: true, missingConflict: true, operation: 'backup upload' }));
       if (version && result.id !== version.id) throw failure('invalid_response', 'OneDrive returned an unexpected file version.');
       return { version: result };
     },

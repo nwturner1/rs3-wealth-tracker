@@ -22,5 +22,5 @@ for (const path of cached.filter(path => path.includes('.js'))) {
   }
 }
 const main = await readFile(resolve(root, 'app.js'), 'utf8');
-assert(main.includes('onedrive-backup.js?v=93'));
+assert(main.includes('onedrive-backup.js?v=95'));
 console.log('Deployment artifact and dedicated callback checks passed.');

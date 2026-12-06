@@ -101,7 +101,15 @@ export function createCloudBackup({ provider, storage = globalThis.localStorage,
     const delay = Math.max(Number(error.retryAfter) || 0, Math.min(300000, 1000 * 2 ** Math.min(data.failures - 1, 8)));
     data.retryAt = now() + delay;
     try { persist(); } catch { /* Keep in-memory pending, never clear it. */ }
-    emit(online() ? 'error' : 'offline', 'Backup is pending. It will retry when a connection is available.');
+    const operation = ['app folder', 'backup metadata', 'backup download', 'backup version check', 'backup upload'].includes(error.operation) ? error.operation : 'backup';
+    const detail = Number.isInteger(error.status) && error.status >= 400 && error.status <= 599 ? `HTTP ${error.status}`
+      : error.reason === 'timeout' ? 'request timed out'
+      : error.reason === 'network' ? 'network or browser connection error'
+      : error.code === 'invalid_response' ? 'invalid response'
+      : error.code === 'too_large' ? 'backup exceeds the size limit' : 'request could not complete';
+    emit(online() ? 'error' : 'offline', online()
+      ? `OneDrive ${operation} failed (${detail}). Backup is pending; automatic retry scheduled.`
+      : 'Backup is pending. It will retry when a connection is available.');
     schedule(delay);
   }
   function check(text) {
