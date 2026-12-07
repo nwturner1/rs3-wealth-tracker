@@ -186,6 +186,7 @@ $('holdingFilter').onchange = () => showHoldingGroup($('holdingFilter').value);
 const isTradingPage = page => ['flipping', 'longterm', 'trades'].includes(page);
 function showPage(page) {
   const trading = isTradingPage(page);
+  if (trading) sessionStorage.setItem('rs3-trading-page', page);
   $('trading').hidden = !trading;
   document.querySelectorAll('.item-actions[open]').forEach(menu => { menu.open = false; });
   for (const button of tabs) {
@@ -205,7 +206,8 @@ showPage(initialPage);
 sessionStorage.setItem('rs3-current-page', initialPage);
 tabs.forEach(tab => tab.onclick = () => {
   const scrollPosition = window.scrollY;
-  const page = tab.dataset.page === 'trading' ? 'trades' : tab.dataset.page;
+  const savedTradingPage = sessionStorage.getItem('rs3-trading-page');
+  const page = tab.dataset.page === 'trading' ? (isTradingPage(savedTradingPage) ? savedTradingPage : 'trades') : tab.dataset.page;
   showPage(page);
   sessionStorage.setItem('rs3-current-page', page);
   window.scrollTo(0, scrollPosition);

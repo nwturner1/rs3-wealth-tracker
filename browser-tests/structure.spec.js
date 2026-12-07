@@ -243,7 +243,7 @@ test('Trading has three flat views, one capital total and one price footer', asy
   await expect(page.locator('#holdingsList')).toContainText('Test hat');
   await openHoldings(page);
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
-  await expect(views.getByRole('button', { name: 'Market Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(views.getByRole('button', { name: 'Long-term Holdings', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await views.getByRole('button', { name: 'Market Activity', exact: true }).click();
   await expect(page.locator('#recentTradeRows .trade-report')).toHaveCount(4);
   await expect(page.locator('#recentTradeRows .trade-report').first()).toContainText('Test hat');
@@ -452,5 +452,21 @@ test('sales menu reserves space beside the proceeds at narrow and wide widths', 
     const price = await sale.locator('.sales-result').boundingBox();
     const menu = await sale.locator('.overflow-trigger').boundingBox();
     expect(price.x + price.width).toBeLessThanOrEqual(menu.x);
+  }
+});
+
+test('Trading remembers each selected sub-tab after navigating away and reloading', async ({ page }) => {
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  for (const name of ['Active Flips', 'Long-term Holdings', 'Market Activity']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    for (const destination of ['History', 'Settings']) {
+      await nav(page).getByRole('button', { name: destination, exact: true }).click();
+      await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+      await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    }
+    await nav(page).getByRole('button', { name: 'History', exact: true }).click();
+    await page.reload();
+    await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
   }
 });
