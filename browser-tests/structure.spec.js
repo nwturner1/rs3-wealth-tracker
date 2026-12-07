@@ -284,6 +284,9 @@ test('Market Activity includes valid quotes below 1,000 GP', async ({
     'Low value item',
   );
   await expect(page.locator('#recentTradeRows')).toContainText('800 GP');
+  await expect(page.locator('#trades > p').first()).toHaveText(
+    'Latest reported buy/sell quotes',
+  );
 });
 
 test('flip and holding cards expand their saved quotes newest first and collapse again', async ({
