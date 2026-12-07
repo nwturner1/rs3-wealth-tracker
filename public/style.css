@@ -384,8 +384,11 @@ button.danger {
 .row.active {
   background: var(--hover);
   border-radius: 6px;
-  /* Cover the preceding divider without shifting the row content. */
-  box-shadow: 0 -1px 0 var(--hover);
+  /* Cover the upper divider and extend the sides without shifting content. */
+  box-shadow:
+    0 -1px 0 var(--hover),
+    -2px 0 0 var(--hover),
+    2px 0 0 var(--hover);
 }
 .dot {
   width: 8px;
