@@ -36,7 +36,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/), such as `fix: 
 
 `npm run build` copies `public/` into `dist/` and bundles the application, shared dialog, MSAL SDK and isolated redirect bridge. Asset contents determine versions and the offline cache list. Do not edit generated files or manually change version numbers. `npm run check` validates asset paths, imports, versions and authentication callback exclusions.
 
-GitHub Actions builds once, runs unit and browser checks, then deploys only `dist/`. The browser projects run in parallel against that same artifact. Keep the production OAuth redirect URI unchanged when reorganizing source.
+GitHub Actions builds once, runs unit and browser checks, then deploys only `dist/`. Pushes changing only Markdown files or files under `docs/` skip the workflow. Mixed code/documentation changes still run it, and manual runs remain available. The browser projects run in parallel against that same artifact. Keep the production OAuth redirect URI unchanged when reorganizing source.
 
 For module boundaries, storage rules and price requests, see [architecture](architecture.md), [persistence](persistence.md) and [Wiki API notes](wiki-api-notes.md).
 
