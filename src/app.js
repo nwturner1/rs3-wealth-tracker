@@ -169,6 +169,9 @@ const tabs = document.querySelectorAll('#app button[data-page]');
 document.addEventListener('click', event => {
   document.querySelectorAll('.item-actions[open]').forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
 });
+document.addEventListener('change', event => {
+  if (event.target.matches('select')) event.target.blur();
+});
 const pages = [...document.querySelectorAll('#app .page')];
 function showHoldingGroup(group) {
   const value = ['owned', 'invested'].includes(group) ? group : 'all';

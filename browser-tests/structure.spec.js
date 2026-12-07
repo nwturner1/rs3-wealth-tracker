@@ -151,6 +151,14 @@ test('holding rows use neutral linked names and an accessible overflow menu', as
   await expect(actions).toBeFocused();
 });
 
+test('choosing a dropdown option clears focus from the closed control', async ({ page }) => {
+  await openHoldings(page);
+  const filter = page.getByRole('combobox', { name: 'Filter holdings', exact: true });
+  await filter.focus();
+  await filter.selectOption('owned');
+  await expect(filter).not.toBeFocused();
+});
+
 test('a migrated legacy Trading selection cannot override later Market Activity selections', async ({ page }) => {
   await page.evaluate(() => { sessionStorage.setItem('rs3-current-page', 'trades'); sessionStorage.setItem('rs3-trade-group', 'holding'); });
   await page.reload();
