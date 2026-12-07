@@ -33,6 +33,21 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
 });
 
+test('switching navigation tabs keeps the current scroll position', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The navigation stays fixed while scrolling on touch layouts.');
+  await page.evaluate(() => {
+    const spacer = document.createElement('div');
+    spacer.style.height = '2000px';
+    document.body.append(spacer);
+    scrollTo(0, 500);
+  });
+  const before = await page.evaluate(() => scrollY);
+
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+});
+
 test('refresh indicator stays below the status-bar surface', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Pull refresh is enabled on touch devices.');
   await pull(page.locator('main > header'));

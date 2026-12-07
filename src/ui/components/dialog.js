@@ -37,6 +37,7 @@ dialog.addEventListener('close', () => {
 });
 // Keep Tab cycling through the form instead of handing focus to browser chrome.
 dialog.addEventListener('keydown', event => {
+  if (event.key === 'Escape') { event.preventDefault(); closeDialog(); return; }
   if (event.key !== 'Tab') return;
   const controls = [...dialog.querySelectorAll('button,input,select,textarea,a[href],[tabindex="0"]')]
     .filter(element => !element.disabled && element.getClientRects().length);
@@ -44,8 +45,17 @@ dialog.addEventListener('keydown', event => {
   if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 });
+let pointerStartedOutsideDialog = false;
+dialog.addEventListener('pointerdown', event => {
+  const box = dialog.getBoundingClientRect();
+  pointerStartedOutsideDialog = event.target === dialog &&
+    (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
+});
+dialog.addEventListener('pointercancel', () => { pointerStartedOutsideDialog = false; });
 dialog.addEventListener('click', event => {
-  if (event.target !== dialog) return;
+  const startedOutside = pointerStartedOutsideDialog;
+  pointerStartedOutsideDialog = false;
+  if (event.target !== dialog || !startedOutside) return;
   const box = dialog.getBoundingClientRect();
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeDialog();
 });

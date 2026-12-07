@@ -203,10 +203,11 @@ const initialPage = pages.some(section => section.id === savedPage) ? savedPage 
 showPage(initialPage);
 sessionStorage.setItem('rs3-current-page', initialPage);
 tabs.forEach(tab => tab.onclick = () => {
+  const scrollPosition = window.scrollY;
   const page = tab.dataset.page === 'trading' ? 'trades' : tab.dataset.page;
   showPage(page);
   sessionStorage.setItem('rs3-current-page', page);
-  window.scrollTo(0, 0);
+  window.scrollTo(0, scrollPosition);
 });
 installPullRefresh({ indicator: $('pullRefresh'), refresh, isBusy: () => busy });
 function checkForAppUpdate() {
