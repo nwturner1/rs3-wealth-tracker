@@ -1,6 +1,6 @@
 import { isInvested } from '../../domain/portfolio.js';
 
-export function closeMenuBeforeAction(menu, trigger, run, schedule = callback => requestAnimationFrame(callback)) {
+export function closeMenuBeforeAction(menu, trigger, run, schedule = callback => globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(callback) : callback()) {
   menu.open = false;
   trigger.focus();
   schedule(run);

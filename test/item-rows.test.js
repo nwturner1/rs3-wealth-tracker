@@ -14,3 +14,13 @@ test('overflow menu closes before the selected action runs', () => {
   runFrame();
   assert.deepEqual(events, ['close', 'focus', 'action']);
 });
+
+test('overflow menu actions still run when animation frames are unavailable', () => {
+  const events = [];
+  const menu = { set open(value) { events.push(value ? 'open' : 'close'); } };
+  const trigger = { focus() { events.push('focus'); } };
+
+  closeMenuBeforeAction(menu, trigger, () => events.push('action'));
+
+  assert.deepEqual(events, ['close', 'focus', 'action']);
+});
