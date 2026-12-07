@@ -44,15 +44,16 @@
 </section>
 <section id="settings" class="page" hidden><h2>Settings</h2>
 <article class="panel"><h2>Backup</h2>
+<div class="cloud-backup" aria-labelledby="oneDriveHeading"><h3 id="oneDriveHeading">OneDrive autosave (recommended)</h3><p class="muted">Recommended on desktop and mobile for switching devices. Connect a personal Microsoft account to save directly to OneDrive. Changes save on this device first.</p><button id="oneDriveConnect" type="button">Connect OneDrive</button> <button id="oneDriveReconnect" type="button" hidden>Reconnect OneDrive</button> <button id="oneDriveDisconnect" type="button" hidden>Disconnect OneDrive</button> <button id="oneDriveRestore" type="button" hidden>Restore OneDrive backup</button> <button id="oneDriveSync" type="button" hidden>Retry OneDrive backup</button><p id="oneDriveStatus" class="muted" role="status">OneDrive autosave is off.</p><p id="oneDrivePending" class="muted"></p><p id="oneDriveLastBackup" class="muted"></p></div>
 <p id="localBackupNotice" class="muted" hidden>Test backups are stored in this browser. Restoring from OneDrive only reads the file.</p>
 <div id="backupWrites" hidden>
-<p id="sharedBackupIntro" class="muted">Switching devices? Restore the latest backup before editing. For manual backups, save changes to the same backup file.</p>
+<p id="sharedBackupIntro" class="muted">Manual backups and local file autosave are available if you prefer not to connect OneDrive.</p>
 <button id="export" type="button">Save backup…</button> <button id="downloadBackup" type="button">Download a copy</button>
 <button id="restorePreviewBackup" type="button" hidden>Restore test backup</button>
 <p id="backupStatus" class="muted" role="status"></p>
 <div id="backupAutosave" hidden>
-  <h3 id="autoBackupHeading">Windows autosave</h3>
-  <p id="sharedAutosaveInfo" class="muted">Choose a backup file in your synced OneDrive folder. The tracker updates it after you save changes. If the file already has a different portfolio, restore it here first.</p>
+  <h3 id="autoBackupHeading">Local file autosave</h3>
+  <p id="sharedAutosaveInfo" class="muted">Alternative backup to a file you choose, without connecting a Microsoft account through this app. A file in a synced OneDrive folder can lag behind cloud updates.</p>
   <button id="chooseAutoBackup" type="button">Enable autosave</button>
   <button id="resumeAutoBackup" type="button" hidden>Allow file access</button>
   <button id="restoreAutoBackup" type="button" hidden>Restore shared file to this device</button>
@@ -60,11 +61,11 @@
   <p id="autoBackupStatus" class="muted" role="status"></p>
 </div>
 </div>
-<div class="cloud-backup" aria-labelledby="oneDriveHeading"><h3 id="oneDriveHeading">OneDrive autosave</h3><p class="muted">Optional cloud backup for personal Microsoft accounts. Changes save on this device first.</p><button id="oneDriveConnect" type="button">Connect OneDrive</button> <button id="oneDriveReconnect" type="button" hidden>Reconnect OneDrive</button> <button id="oneDriveDisconnect" type="button" hidden>Disconnect OneDrive</button> <button id="oneDriveRestore" type="button" hidden>Restore OneDrive backup</button> <button id="oneDriveSync" type="button" hidden>Retry OneDrive backup</button><p id="oneDriveStatus" class="muted" role="status">OneDrive autosave is off.</p><p id="oneDrivePending" class="muted"></p><p id="oneDriveLastBackup" class="muted"></p></div><p id="restoreBackupLabel" class="muted">Restore backup (replaces this device’s portfolio)</p>
+<p id="restoreBackupLabel" class="muted">Restore backup (replaces this device’s portfolio)</p>
 <button id="pickBackup" type="button" aria-describedby="restoreBackupLabel">Choose file</button>
 <input id="import" type="file" accept="application/json,.json" aria-labelledby="restoreBackupLabel" hidden>
-<details id="backupHelp" hidden><summary>Manual OneDrive file backups</summary><p class="muted">For automatic cloud backups, use Connect OneDrive above.</p><p class="muted"><strong>Windows:</strong> Use Enable autosave and choose your synced OneDrive folder. Allow file access again if your browser asks.</p><p class="muted"><strong>iPhone:</strong> Turn on OneDrive under Browse → More → Edit in the Files app. Use the share sheet to save the backup to OneDrive. If OneDrive is unavailable in the share sheet, download a copy and move it to OneDrive in Files.</p></details>
+<details id="backupHelp" hidden><summary>File backup alternatives</summary><p class="muted">For direct cloud autosave on desktop or mobile, use Connect OneDrive above.</p><p class="muted"><strong>Desktop:</strong> Use Enable autosave to choose a local file without connecting OneDrive through this app. If using a synced folder, let the desktop sync client finish downloading before editing on another device. Allow file access again if your browser asks.</p><p class="muted"><strong>iPhone:</strong> For manual OneDrive file backups, enable OneDrive in the Files app and use the share sheet to save a backup. If unavailable in the share sheet, download a copy and move it to OneDrive in Files.</p></details>
 <p><button id="clearPortfolio" type="button" aria-describedby="clearPortfolioHelp">Clear all items</button></p><p id="clearPortfolioHelp" class="muted" hidden>Turn off autosave before clearing all items.</p>
 </article>
 </section>
-<footer id="priceFooter" class="price-footer"><p id="lastMarketCheck" role="status" hidden></p><a id="wikiSource" href="https://runescape.wiki/w/RuneScape:Real-time_Prices" target="_blank" rel="noopener noreferrer">RuneScape Wiki prices</a></footer></div></main><script type="module" src="./app.js?v=103"></script></body></html>
+<footer id="priceFooter" class="price-footer"><p id="lastMarketCheck" role="status" hidden></p><a id="wikiSource" href="https://runescape.wiki/w/RuneScape:Real-time_Prices" target="_blank" rel="noopener noreferrer">RuneScape Wiki prices</a></footer></div></main><script type="module" src="./app.js?v=104"></script></body></html>

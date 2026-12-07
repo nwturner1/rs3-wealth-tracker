@@ -1,10 +1,12 @@
 # OneDrive autosave
 
-OneDrive is optional and runs entirely in the browser on GitHub Pages. There is no backend, client secret or paid hosting service. The integration requests only Microsoft Graph delegated `Files.ReadWrite.AppFolder`, alongside MSAL's standard OpenID Connect scopes, for personal Microsoft accounts.
+Direct OneDrive autosave is the recommended default on desktop and mobile for switching between devices. It remains optional and runs entirely in the browser on GitHub Pages. There is no backend, client secret or paid hosting service. The integration requests only Microsoft Graph delegated `Files.ReadWrite.AppFolder`, alongside MSAL's standard OpenID Connect scopes, for personal Microsoft accounts.
 
-Prefer local file autosave on desktop browsers that support it: it updates a chosen backup directly and avoids a separate Microsoft sign-in. A file in the desktop OneDrive sync folder can still receive cloud protection through OneDrive itself. Direct OneDrive autosave primarily serves browsers without local file autosave, particularly mobile browsers. Its backup lives in the application's OneDrive Apps folder. Desktop file autosave must select that same synced file if both methods are to share a backup.
+Use **Connect OneDrive** on each device to share the app-folder backup with server-checked conflict protection. Connect and Reconnect proceed to Microsoft without an app notification before the redirect. Microsoft may still show account selection and consent. For details about data destinations and authentication handling, see [Privacy](../README.md#privacy).
 
-Local file autosave cannot check whether the desktop OneDrive client has downloaded the newest cloud version. It avoids background writes of price/history-only changes and checks the local file every five seconds while visible, without writing from those polling checks. A newly delivered backup can then restore without another focus event. Genuine desktop edits still rely on the sync client having an up-to-date local file. Use direct OneDrive autosave on both devices when server-checked conflict protection is required.
+Local file autosave remains available in supported desktop browsers for users who prefer not to connect OneDrive through the app. It writes directly to a chosen file. Existing file-autosave connections are preserved and are not automatically migrated. If you use both methods, prefer a separate local file for the additional backup rather than routing both through the same synced file.
+
+Local file autosave cannot check whether a desktop sync client has downloaded the newest cloud version. It avoids background writes of price/history-only changes and checks the local file every five seconds while visible, without writing from those polling checks. A newly delivered backup can then restore without another focus event. Genuine desktop edits still rely on the sync client having an up-to-date local file. This limitation is why direct OneDrive autosave is recommended for switching devices.
 
 ## Configuration and deployment
 

@@ -23,11 +23,11 @@ Automatic prices use the latest buy/sell midpoint, falling back to a single quot
 
 Your portfolio is saved in your browser. Use **Settings** to save or restore a backup before clearing browser data or moving to another device. One backup can hold both game portfolios.
 
-**On desktop, prefer local file autosave when your browser supports it.** Under **Settings → Backup → Windows autosave**, choose **Enable autosave** and select a backup file. This is the simpler option: the tracker updates the file directly without a separate Microsoft sign-in. Choose a file in your synced OneDrive folder if you want OneDrive to keep a cloud copy.
+**Direct OneDrive autosave is the recommended default on desktop and mobile.** Choose **Settings → Backup → OneDrive autosave → Connect OneDrive** and sign in with a personal Microsoft account. It checks the cloud directly for safer switching between devices, without waiting for a desktop sync client. Connecting is optional and requires your consent. Edits save on this device first, and pending backups survive offline use. Keep or reopen the app online to finish uploads. A closed or suspended mobile app cannot upload in the background. Settings shows pending changes, errors and the last successful backup, with reconnect and retry controls when needed.
 
-**For browsers without local file autosave, particularly mobile browsers, use optional direct OneDrive autosave.** Choose **Settings → Backup → OneDrive autosave → Connect OneDrive** and sign in with a personal Microsoft account. Edits save on this device first, and pending backups survive offline use. Keep or reopen the app online to finish uploads. A closed or suspended mobile app cannot upload in the background. Settings shows pending changes, errors and the last successful backup, with reconnect and retry controls when needed.
+**Local file autosave remains an alternative if you prefer not to connect OneDrive.** Where supported, use **Settings → Backup → Local file autosave → Enable autosave** and choose a file. No Microsoft sign-in through the app is needed. Existing file-autosave setups stay enabled until you turn them off.
 
-Direct OneDrive autosave stores its backup in the application's OneDrive **Apps** folder. To share that backup with desktop file autosave, select that same file in your locally synced OneDrive folder. A backup saved elsewhere is a separate file. Allow OneDrive to finish syncing before switching devices.
+Direct OneDrive autosave stores its backup in the application's OneDrive **Apps** folder. Use direct OneDrive on each device to share that backup. If you also keep file autosave, prefer a separate file as an additional local backup. Selecting the app-folder file through the desktop sync client still has the local-file synchronization limitations below.
 
 Desktop file autosave checks the local file for incoming changes while the app is visible. Price refreshes and automatic snapshots do not rewrite an otherwise unchanged portfolio. They remain saved in the browser and are included with the next portfolio edit. The local file can still lag behind the cloud while the desktop OneDrive client is syncing. For server-checked conflict protection when switching devices, use direct OneDrive autosave on both devices. If you also keep desktop file autosave, a separate file can serve as an additional local backup.
 
@@ -38,6 +38,16 @@ Manual **Download a copy** and **Choose file** import remain available with eith
 See [OneDrive setup and live mobile testing](docs/onedrive.md) for authentication, deployment and recovery checks.
 
 If autosave loses file access, a notice appears on the current page with an **Allow file access** button. Changes still save locally while access is paused. Granting access resumes backup updates.
+
+## Privacy
+
+The app has no developer-run backend, analytics or telemetry. It does not send personal names, email addresses, account identifiers, authentication tokens or portfolio contents to developer-controlled services.
+
+- **Microsoft:** Handles OneDrive sign-in and authentication tokens. If you connect OneDrive, your portfolio backup is sent directly to your OneDrive app folder. Authentication data is managed by MSAL in your browser and Microsoft.
+- **GitHub Pages:** Hosts the app files and receives ordinary web requests and hosting metadata, such as your IP address and browser headers. The app does not include portfolio or authentication data in those requests. OAuth responses are processed locally in the browser.
+- **RuneScape services:** The Wiki receives bulk price/catalog requests. Jagex receives item-image requests containing item IDs, without quantities, costs or full portfolio contents.
+
+Local file autosave writes to the file you choose. If it is in a synced folder, that folder's sync client uploads it to its service. You can use local file autosave and manual backups without connecting a Microsoft account through the app.
 
 ## Run locally
 
