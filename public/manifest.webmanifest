@@ -1,1 +1,41 @@
-{"id":"./","name":"RS3 Wealth Tracker","short_name":"RS3 Wealth","description":"Track RuneScape wealth, holdings, sales, and realized profits.","start_url":"./","scope":"./","display":"standalone","background_color":"#111719","theme_color":"#111719","icons":[{"src":"./icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"}],"screenshots":[{"src":"./screenshots/desktop.png","sizes":"1280x800","type":"image/png","form_factor":"wide","label":"Desktop portfolio dashboard with wealth breakdown and holdings"},{"src":"./screenshots/mobile.png","sizes":"390x844","type":"image/png","form_factor":"narrow","label":"Mobile portfolio dashboard with wealth breakdown and navigation"}]}
+{
+  "id": "./",
+  "name": "RS3 Wealth Tracker",
+  "short_name": "RS3 Wealth",
+  "description": "Track RuneScape wealth, holdings, sales, and realized profits.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111719",
+  "theme_color": "#111719",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "./screenshots/desktop.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Desktop portfolio dashboard with wealth breakdown and holdings"
+    },
+    {
+      "src": "./screenshots/mobile.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Mobile portfolio dashboard with wealth breakdown and navigation"
+    }
+  ]
+}

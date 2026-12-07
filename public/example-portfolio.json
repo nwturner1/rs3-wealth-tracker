@@ -2,14 +2,56 @@
   "portfolios": {
     "rs3": {
       "holdings": [
-        { "id": 11720, "name": "Armadyl chestplate", "category": 7, "unit": 8200000, "quantity": 1, "automatic": false },
-        { "id": 15259, "name": "Dragon pickaxe", "category": 7, "unit": 2100000, "quantity": 1, "automatic": false },
-        { "id": 565, "name": "Blood rune", "category": 4, "ownedCategory": 7, "unit": 1030, "quantity": 4500, "automatic": true },
-        { "id": 1513, "name": "Magic logs", "category": 4, "ownedCategory": 7, "unit": 400, "quantity": 2800, "automatic": true }
+        {
+          "id": 11720,
+          "name": "Armadyl chestplate",
+          "category": 7,
+          "unit": 8200000,
+          "quantity": 1,
+          "automatic": false
+        },
+        {
+          "id": 15259,
+          "name": "Dragon pickaxe",
+          "category": 7,
+          "unit": 2100000,
+          "quantity": 1,
+          "automatic": false
+        },
+        {
+          "id": 565,
+          "name": "Blood rune",
+          "category": 4,
+          "ownedCategory": 7,
+          "unit": 1030,
+          "quantity": 4500,
+          "automatic": true
+        },
+        {
+          "id": 1513,
+          "name": "Magic logs",
+          "category": 4,
+          "ownedCategory": 7,
+          "unit": 400,
+          "quantity": 2800,
+          "automatic": true
+        }
       ],
       "flips": [
-        { "id": 11698, "name": "Saradomin godsword", "quantity": 1, "buy": null, "target": null },
-        { "id": 536, "name": "Dragon bones", "quantity": 250, "buy": null, "target": null }
+        {
+          "id": 11698,
+          "name": "Saradomin godsword",
+          "quantity": 1,
+          "buy": null,
+          "target": null
+        },
+        {
+          "id": 536,
+          "name": "Dragon bones",
+          "quantity": 250,
+          "buy": null,
+          "target": null
+        }
       ],
       "balances": [],
       "legacyInvestmentGP": 0,
@@ -18,10 +60,40 @@
     },
     "osrs": {
       "holdings": [
-        { "id": 4587, "name": "Dragon scimitar", "category": 7, "unit": 60000, "quantity": 1, "automatic": true },
-        { "id": 26219, "name": "Osmumten's fang", "category": 7, "unit": 12000000, "quantity": 1, "automatic": true },
-        { "id": 1515, "name": "Yew logs", "category": 4, "ownedCategory": 7, "unit": 250, "quantity": 1500, "automatic": true },
-        { "id": 6685, "name": "Saradomin brew(4)", "category": 4, "ownedCategory": 7, "unit": 3000, "quantity": 100, "automatic": true }
+        {
+          "id": 4587,
+          "name": "Dragon scimitar",
+          "category": 7,
+          "unit": 60000,
+          "quantity": 1,
+          "automatic": true
+        },
+        {
+          "id": 26219,
+          "name": "Osmumten's fang",
+          "category": 7,
+          "unit": 12000000,
+          "quantity": 1,
+          "automatic": true
+        },
+        {
+          "id": 1515,
+          "name": "Yew logs",
+          "category": 4,
+          "ownedCategory": 7,
+          "unit": 250,
+          "quantity": 1500,
+          "automatic": true
+        },
+        {
+          "id": 6685,
+          "name": "Saradomin brew(4)",
+          "category": 4,
+          "ownedCategory": 7,
+          "unit": 3000,
+          "quantity": 100,
+          "automatic": true
+        }
       ],
       "flips": [
         { "id": 4151, "name": "Abyssal whip", "quantity": 2 },

@@ -2,18 +2,45 @@ import assert from 'node:assert/strict';
 import { autoScrollDrag } from '../src/ui/components/item-reorder.js';
 import test from 'node:test';
 
-function setup({ x = 100, y = 780, navTop = 800, navPosition = 'fixed', bounds = { left: 20, right: 600, top: -500, bottom: 2000 }, blocked = false } = {}) {
+function setup({
+  x = 100,
+  y = 780,
+  navTop = 800,
+  navPosition = 'fixed',
+  bounds = { left: 20, right: 600, top: -500, bottom: 2000 },
+  blocked = false,
+} = {}) {
   let moves = 0;
   const context = {
-    ghost: {}, lastPoint: { clientX: x, clientY: y }, scrollFrame: 1, lastScrollAt: 0,
-    scrollY: 600, innerHeight: 800,
+    ghost: {},
+    lastPoint: { clientX: x, clientY: y },
+    scrollFrame: 1,
+    lastScrollAt: 0,
+    scrollY: 600,
+    innerHeight: 800,
     getComputedStyle: () => ({ position: navPosition }),
     row: { parentElement: { getBoundingClientRect: () => bounds } },
-    document: { documentElement: { scrollHeight: blocked ? 1400 : 4000 }, querySelector: () => ({ getBoundingClientRect: () => ({ top: navTop, height: 800 - navTop }) }) },
-    window: { scrollBy: (_, amount) => { if (!blocked) context.scrollY += amount; } },
-    move: point => { assert.equal(point, context.lastPoint); moves++; }
+    document: {
+      documentElement: { scrollHeight: blocked ? 1400 : 4000 },
+      querySelector: () => ({
+        getBoundingClientRect: () => ({ top: navTop, height: 800 - navTop }),
+      }),
+    },
+    window: {
+      scrollBy: (_, amount) => {
+        if (!blocked) context.scrollY += amount;
+      },
+    },
+    move: (point) => {
+      assert.equal(point, context.lastPoint);
+      moves++;
+    },
   };
-  return { context, tick: time => autoScrollDrag(context, context, time), moves: () => moves };
+  return {
+    context,
+    tick: (time) => autoScrollDrag(context, context, time),
+    moves: () => moves,
+  };
 }
 
 test('dragging near either screen edge scrolls and updates the drop preview without more pointer events', () => {
@@ -52,10 +79,12 @@ test('drag scrolling keeps updating when the browser applies a scroll on a later
 
 test('drag scrolling stops away from edges, outside the list, at list ends, or after cleanup', () => {
   const cases = [
-    setup({ y: 400 }), setup({ x: 700 }),
+    setup({ y: 400 }),
+    setup({ x: 700 }),
     setup({ y: 20, bounds: { left: 20, right: 600, top: 12, bottom: 2000 } }),
     setup({ bounds: { left: 20, right: 600, top: -500, bottom: 780 } }),
-    setup({ blocked: true }), setup()
+    setup({ blocked: true }),
+    setup(),
   ];
   cases.at(-1).context.ghost = null;
   for (const drag of cases) {

@@ -6,8 +6,11 @@ export async function prepareAppUpdate(registration) {
     const changed = () => {
       if (worker.state !== 'activated' && worker.state !== 'redundant') return;
       worker.removeEventListener('statechange', changed);
-      worker.state === 'activated' ? resolve() : reject(Error('App update installation failed'));
+      worker.state === 'activated'
+        ? resolve()
+        : reject(Error('App update installation failed'));
     };
-    worker.addEventListener('statechange', changed); changed();
+    worker.addEventListener('statechange', changed);
+    changed();
   });
 }

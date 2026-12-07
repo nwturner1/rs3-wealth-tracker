@@ -1,7 +1,9 @@
 import { test, expect } from './fixtures.js';
 
-test('dragging from a dialog field to outside does not dismiss it', async ({ page }) => {
-  await page.route('https://**/*', route => route.abort());
+test('dragging from a dialog field to outside does not dismiss it', async ({
+  page,
+}) => {
+  await page.route('https://**/*', (route) => route.abort());
   await page.goto('/');
   await page.evaluate(async () => {
     const { openDialog } = await import('./shared-dialog.js');
@@ -26,7 +28,7 @@ test('dragging from a dialog field to outside does not dismiss it', async ({ pag
 });
 
 test('pressing Escape dismisses the dialog', async ({ page }) => {
-  await page.route('https://**/*', route => route.abort());
+  await page.route('https://**/*', (route) => route.abort());
   await page.goto('/');
   await page.evaluate(async () => {
     const { openDialog } = await import('./shared-dialog.js');
@@ -38,8 +40,10 @@ test('pressing Escape dismisses the dialog', async ({ page }) => {
   await expect(dialog).not.toBeVisible();
 });
 
-test('pressing Escape in a populated search field dismisses the dialog', async ({ page }) => {
-  await page.route('https://**/*', route => route.abort());
+test('pressing Escape in a populated search field dismisses the dialog', async ({
+  page,
+}) => {
+  await page.route('https://**/*', (route) => route.abort());
   await page.goto('/');
   await page.evaluate(async () => {
     const { openDialog } = await import('./shared-dialog.js');
@@ -55,23 +59,36 @@ test('pressing Escape in a populated search field dismisses the dialog', async (
   await expect(dialog).not.toBeVisible();
 });
 
-test('closing a dialog does not override focus moved by the next action', async ({ page }) => {
-  await page.route('https://**/*', route => route.abort());
+test('closing a dialog does not override focus moved by the next action', async ({
+  page,
+}) => {
+  await page.route('https://**/*', (route) => route.abort());
   await page.goto('/');
   await page.evaluate(async () => {
     const { openDialog, closeDialog } = await import('./shared-dialog.js');
-    const previous = document.createElement('button'), next = document.createElement('button');
-    previous.textContent = 'Previous action'; next.textContent = 'Next action';
+    const previous = document.createElement('button'),
+      next = document.createElement('button');
+    previous.textContent = 'Previous action';
+    next.textContent = 'Next action';
     document.body.append(previous, next);
-    openDialog({ title: 'Form', content: document.createElement('input'), returnFocus: previous });
-    closeDialog(); next.focus();
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    openDialog({
+      title: 'Form',
+      content: document.createElement('input'),
+      returnFocus: previous,
+    });
+    closeDialog();
+    next.focus();
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
   });
   await expect(page.getByRole('button', { name: 'Next action' })).toBeFocused();
 });
 
-test('a queued close event preserves a newly opened dialog and its focus', async ({ page }) => {
-  await page.route('https://**/*', route => route.abort());
+test('a queued close event preserves a newly opened dialog and its focus', async ({
+  page,
+}) => {
+  await page.route('https://**/*', (route) => route.abort());
   await page.goto('/');
   await page.evaluate(async () => {
     const { openDialog, closeDialog } = await import('./shared-dialog.js');
@@ -83,9 +100,13 @@ test('a queued close event preserves a newly opened dialog and its focus', async
     openDialog({ title: 'First form', content: content() });
     closeDialog();
     openDialog({ title: 'Second form', content: content() });
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
   });
   await expect(page.getByRole('dialog')).toHaveAccessibleName('Second form');
-  await expect(page.getByRole('textbox', { name: 'Dialog draft' })).toBeFocused();
+  await expect(
+    page.getByRole('textbox', { name: 'Dialog draft' }),
+  ).toBeFocused();
   await expect(page.locator('html')).toHaveClass(/dialog-open/);
 });

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+vendor/
+test-results/
+playwright-report/
+docs/superpowers/
+package-lock.json

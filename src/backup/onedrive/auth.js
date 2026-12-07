@@ -12,35 +12,60 @@ export function createOneDriveAuth(options = {}) {
   const storage = options.storage ?? globalThis.localStorage;
   const session = options.session ?? globalThis.sessionStorage;
   const location = options.location ?? globalThis.location;
-  const online = options.online ?? (() => globalThis.navigator?.onLine !== false);
+  const online =
+    options.online ?? (() => globalThis.navigator?.onLine !== false);
   const isEditing = options.isEditing ?? (() => false);
   const onState = options.onState ?? (() => {});
   async function request(method, url, requestOptions = {}) {
     const abort = new AbortController();
-    const timeout = setTimeout(() => abort.abort(), options.networkTimeoutMs ?? 12000);
+    const timeout = setTimeout(
+      () => abort.abort(),
+      options.networkTimeoutMs ?? 12000,
+    );
     try {
       const response = await (options.fetch ?? globalThis.fetch)(url, {
-        method, headers: requestOptions.headers,
+        method,
+        headers: requestOptions.headers,
         ...(method === 'POST' ? { body: requestOptions.body } : {}),
-        signal: abort.signal
+        signal: abort.signal,
       });
-      return { headers: Object.fromEntries(response.headers.entries()), body: await response.json(), status: response.status };
-    } finally { clearTimeout(timeout); }
+      return {
+        headers: Object.fromEntries(response.headers.entries()),
+        body: await response.json(),
+        status: response.status,
+      };
+    } finally {
+      clearTimeout(timeout);
+    }
   }
-  const createClient = options.createClient ?? (async config => {
-    const { PublicClientApplication } = await import(oneDriveSdkUrl(globalThis.location.href));
-    return new PublicClientApplication(config);
-  });
+  const createClient =
+    options.createClient ??
+    (async (config) => {
+      const { PublicClientApplication } = await import(
+        oneDriveSdkUrl(globalThis.location.href)
+      );
+      return new PublicClientApplication(config);
+    });
   let saved;
-  try { saved = JSON.parse(storage?.getItem(AUTH_KEY) ?? 'null'); } catch {}
+  try {
+    saved = JSON.parse(storage?.getItem(AUTH_KEY) ?? 'null');
+  } catch {}
   let enabled = saved?.enabled === true;
-  let accountId = enabled && typeof saved?.accountId === 'string' ? saved.accountId : null;
-  let clientPromise, client, startPromise, generation = 0;
-  function state(status, message) { onState({ status, accountId, ...(message ? { message } : {}) }); }
+  let accountId =
+    enabled && typeof saved?.accountId === 'string' ? saved.accountId : null;
+  let clientPromise,
+    client,
+    startPromise,
+    generation = 0;
+  function state(status, message) {
+    onState({ status, accountId, ...(message ? { message } : {}) });
+  }
   function persist() {
     storage.setItem(AUTH_KEY, JSON.stringify({ enabled, accountId }));
   }
-  function required() { return Object.assign(new Error(RECONNECT), { code: 'auth_required' }); }
+  function required() {
+    return Object.assign(new Error(RECONNECT), { code: 'auth_required' });
+  }
   function beforeRedirect() {
     try {
       options.beforeRedirect?.();
@@ -50,58 +75,85 @@ export function createOneDriveAuth(options = {}) {
       return false;
     }
   }
-  function removeGuard() { try { session?.removeItem(REDIRECT_GUARD); } catch {} }
+  function removeGuard() {
+    try {
+      session?.removeItem(REDIRECT_GUARD);
+    } catch {}
+  }
   function guardRedirect() {
     try {
       if (!session || session.getItem(REDIRECT_GUARD)) return false;
       session.setItem(REDIRECT_GUARD, 'attempted');
       return session.getItem(REDIRECT_GUARD) === 'attempted';
-    } catch { return false; }
+    } catch {
+      return false;
+    }
   }
   function getClient() {
-    if (!clientPromise) clientPromise = (async () => {
-      client = await createClient({
-        auth: {
-          clientId: '9cefd23f-3946-47aa-969f-da26aab56e1b',
-          authority: 'https://login.microsoftonline.com/consumers',
-          redirectUri: 'https://nwturner1.github.io/rs3-wealth-tracker/redirect.html',
-          navigateToLoginRequestUrl: true
-        },
-        cache: { cacheLocation: 'localStorage' },
-        system: {
-          iframeBridgeTimeout: 10000,
-          popupBridgeTimeout: 30000,
-          networkClient: {
-            sendGetRequestAsync: (url, requestOptions) => request('GET', url, requestOptions),
-            sendPostRequestAsync: (url, requestOptions) => request('POST', url, requestOptions)
-          }
-        }
-      });
-      await client.initialize();
-      return client;
-    })();
+    if (!clientPromise)
+      clientPromise = (async () => {
+        client = await createClient({
+          auth: {
+            clientId: '9cefd23f-3946-47aa-969f-da26aab56e1b',
+            authority: 'https://login.microsoftonline.com/consumers',
+            redirectUri:
+              'https://nwturner1.github.io/rs3-wealth-tracker/redirect.html',
+            navigateToLoginRequestUrl: true,
+          },
+          cache: { cacheLocation: 'localStorage' },
+          system: {
+            iframeBridgeTimeout: 10000,
+            popupBridgeTimeout: 30000,
+            networkClient: {
+              sendGetRequestAsync: (url, requestOptions) =>
+                request('GET', url, requestOptions),
+              sendPostRequestAsync: (url, requestOptions) =>
+                request('POST', url, requestOptions),
+            },
+          },
+        });
+        await client.initialize();
+        return client;
+      })();
     return clientPromise;
   }
   function boundAccount(msal) {
-    return msal.getAllAccounts().find(account => account.homeAccountId === accountId) ?? null;
+    return (
+      msal
+        .getAllAccounts()
+        .find((account) => account.homeAccountId === accountId) ?? null
+    );
   }
   function acceptAccount(msal, account) {
-    if (!account?.homeAccountId || (accountId && account.homeAccountId !== accountId)) throw required();
+    if (
+      !account?.homeAccountId ||
+      (accountId && account.homeAccountId !== accountId)
+    )
+      throw required();
     accountId = account.homeAccountId;
     persist();
     msal.setActiveAccount(account);
   }
   async function silent(startup = false) {
-    if (!enabled) { state('disconnected'); return; }
+    if (!enabled) {
+      state('disconnected');
+      return;
+    }
     const epoch = generation;
-    if (!online()) { state('offline', 'OneDrive backups will resume when online.'); return; }
+    if (!online()) {
+      state('offline', 'OneDrive backups will resume when online.');
+      return;
+    }
     let msal;
     try {
       msal = await getClient();
       if (epoch !== generation || !enabled) return;
       const account = boundAccount(msal);
       if (!account) throw required();
-      const result = await msal.acquireTokenSilent({ scopes: [...SCOPES], account });
+      const result = await msal.acquireTokenSilent({
+        scopes: [...SCOPES],
+        account,
+      });
       if (epoch !== generation || !enabled) return;
       if (!result.accessToken) throw required();
       acceptAccount(msal, result.account);
@@ -110,13 +162,18 @@ export function createOneDriveAuth(options = {}) {
       return result.accessToken;
     } catch {
       if (epoch !== generation || !enabled) return;
-      if (!online()) { state('offline', 'OneDrive backups will resume when online.'); return; }
+      if (!online()) {
+        state('offline', 'OneDrive backups will resume when online.');
+        return;
+      }
       if (startup && msal && accountId && !isEditing() && guardRedirect()) {
         // Keep the startup gate visible while a top-level, noninteractive SSO attempt leaves the page.
         state('restoring');
         try {
           await msal.loginRedirect({
-            scopes: [...SCOPES], prompt: 'none', account: boundAccount(msal) ?? undefined,
+            scopes: [...SCOPES],
+            prompt: 'none',
+            account: boundAccount(msal) ?? undefined,
             redirectStartPage: location.href,
             onRedirectNavigate: () => {
               if (epoch !== generation || !enabled) return false;
@@ -125,7 +182,7 @@ export function createOneDriveAuth(options = {}) {
                 return false;
               }
               return beforeRedirect();
-            }
+            },
           });
           return;
         } catch {}
@@ -135,23 +192,28 @@ export function createOneDriveAuth(options = {}) {
     }
   }
   async function start() {
-    if (!enabled) { state('disconnected'); return; }
-    if (!startPromise) startPromise = (async () => {
-      const epoch = generation;
-      state('restoring');
-      try {
-        const msal = await getClient();
-        if (epoch !== generation || !enabled) return;
-        // The dedicated MSAL bridge forwards success AND OAuth errors to this call.
-        const response = await msal.handleRedirectPromise();
-        if (epoch !== generation || !enabled) return;
-        if (response) acceptAccount(msal, response.account);
-      } catch {
-        if (epoch === generation && enabled) state(online() ? 'reconnect' : 'offline', RECONNECT);
-        return;
-      }
-      if (epoch === generation && enabled) await silent(true);
-    })();
+    if (!enabled) {
+      state('disconnected');
+      return;
+    }
+    if (!startPromise)
+      startPromise = (async () => {
+        const epoch = generation;
+        state('restoring');
+        try {
+          const msal = await getClient();
+          if (epoch !== generation || !enabled) return;
+          // The dedicated MSAL bridge forwards success AND OAuth errors to this call.
+          const response = await msal.handleRedirectPromise();
+          if (epoch !== generation || !enabled) return;
+          if (response) acceptAccount(msal, response.account);
+        } catch {
+          if (epoch === generation && enabled)
+            state(online() ? 'reconnect' : 'offline', RECONNECT);
+          return;
+        }
+        if (epoch === generation && enabled) await silent(true);
+      })();
     return startPromise;
   }
   async function interactive() {
@@ -159,7 +221,10 @@ export function createOneDriveAuth(options = {}) {
     enabled = true;
     persist(); // Opt-in survives the full-page redirect; never store a token here.
     removeGuard();
-    if (!online()) { state('offline', 'Connect to the internet to connect OneDrive.'); return; }
+    if (!online()) {
+      state('offline', 'Connect to the internet to connect OneDrive.');
+      return;
+    }
     state('restoring');
     try {
       const msal = await getClient();
@@ -167,8 +232,11 @@ export function createOneDriveAuth(options = {}) {
       // A failed manual callback must also be unable to trigger an automatic redirect loop.
       guardRedirect();
       await msal.loginRedirect({
-        scopes: [...SCOPES], prompt: 'select_account', redirectStartPage: location.href,
-        onRedirectNavigate: () => epoch === generation && enabled && beforeRedirect()
+        scopes: [...SCOPES],
+        prompt: 'select_account',
+        redirectStartPage: location.href,
+        onRedirectNavigate: () =>
+          epoch === generation && enabled && beforeRedirect(),
       });
     } catch {
       if (epoch === generation && enabled) state('reconnect', RECONNECT);
@@ -190,15 +258,19 @@ export function createOneDriveAuth(options = {}) {
       enabled = false;
       accountId = null;
       startPromise = undefined;
-      try { storage?.removeItem(AUTH_KEY); } catch {}
+      try {
+        storage?.removeItem(AUTH_KEY);
+      } catch {}
       removeGuard();
       state('disconnected');
       // Local app-cache cleanup only: no logout redirect and no Microsoft global sign-out.
       if (clientPromise) {
-        try { await (await clientPromise).clearCache(); } catch {}
+        try {
+          await (await clientPromise).clearCache();
+        } catch {}
       }
     },
     getAccountId: () => accountId,
-    isEnabled: () => enabled
+    isEnabled: () => enabled,
   };
 }

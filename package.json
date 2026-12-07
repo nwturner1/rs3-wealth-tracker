@@ -3,15 +3,24 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/server.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "husky",
     "test": "node --test",
     "test:browser": "playwright test",
     "build": "node scripts/build.mjs",
     "check": "node scripts/check-build.mjs",
     "pretest:browser": "npm run build"
   },
+  "lint-staged": {
+    "*.{js,mjs,cjs,json,css,html,md,yml,yaml,webmanifest}": "prettier --write"
+  },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0",
+    "prettier": "3.10.2"
   },
   "dependencies": {
     "@azure/msal-browser": "5.31.0"

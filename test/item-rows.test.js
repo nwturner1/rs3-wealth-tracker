@@ -4,11 +4,26 @@ import { closeMenuBeforeAction } from '../src/ui/components/item-rows.js';
 
 test('overflow menu closes before the selected action runs', () => {
   const events = [];
-  const menu = { set open(value) { events.push(value ? 'open' : 'close'); } };
-  const trigger = { focus() { events.push('focus'); } };
+  const menu = {
+    set open(value) {
+      events.push(value ? 'open' : 'close');
+    },
+  };
+  const trigger = {
+    focus() {
+      events.push('focus');
+    },
+  };
   let runFrame;
 
-  closeMenuBeforeAction(menu, trigger, () => events.push('action'), callback => { runFrame = callback; });
+  closeMenuBeforeAction(
+    menu,
+    trigger,
+    () => events.push('action'),
+    (callback) => {
+      runFrame = callback;
+    },
+  );
 
   assert.deepEqual(events, ['close', 'focus']);
   runFrame();
@@ -17,8 +32,16 @@ test('overflow menu closes before the selected action runs', () => {
 
 test('overflow menu actions still run when animation frames are unavailable', () => {
   const events = [];
-  const menu = { set open(value) { events.push(value ? 'open' : 'close'); } };
-  const trigger = { focus() { events.push('focus'); } };
+  const menu = {
+    set open(value) {
+      events.push(value ? 'open' : 'close');
+    },
+  };
+  const trigger = {
+    focus() {
+      events.push('focus');
+    },
+  };
 
   closeMenuBeforeAction(menu, trigger, () => events.push('action'));
 

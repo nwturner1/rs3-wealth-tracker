@@ -1,48 +1,130 @@
 import { test, expect, openHoldings } from './fixtures.js';
 
-const nav = page => page.getByRole('navigation', { name: 'Views' });
+const nav = (page) => page.getByRole('navigation', { name: 'Views' });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (window.testStorage.getItem('rs3-holdings')) return;
-    const today = new Date(), day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
-    window.testStorage.setItem('rs3-holdings', JSON.stringify([{ id: 1044, name: 'Test hat', category: 4, quantity: 3, unit: 100, cost: 80, automatic: false }]));
-    window.testStorage.setItem('rs3-flips', JSON.stringify([{ id: 1050, name: 'Santa hat', quantity: 2, buy: null, target: null }]));
-    window.testStorage.setItem('rs3-history', JSON.stringify([{ date: day, value: 300 }]));
-    window.testStorage.setItem('rs3-sales', JSON.stringify([{ saleId: 'sale-now', date: today.toISOString(), id: 1044, name: 'Test hat', category: 4, quantity: 1, price: 120, cost: 80 }]));
+    const today = new Date(),
+      day = [
+        today.getFullYear(),
+        String(today.getMonth() + 1).padStart(2, '0'),
+        String(today.getDate()).padStart(2, '0'),
+      ].join('-');
+    window.testStorage.setItem(
+      'rs3-holdings',
+      JSON.stringify([
+        {
+          id: 1044,
+          name: 'Test hat',
+          category: 4,
+          quantity: 3,
+          unit: 100,
+          cost: 80,
+          automatic: false,
+        },
+      ]),
+    );
+    window.testStorage.setItem(
+      'rs3-flips',
+      JSON.stringify([
+        { id: 1050, name: 'Santa hat', quantity: 2, buy: null, target: null },
+      ]),
+    );
+    window.testStorage.setItem(
+      'rs3-history',
+      JSON.stringify([{ date: day, value: 300 }]),
+    );
+    window.testStorage.setItem(
+      'rs3-sales',
+      JSON.stringify([
+        {
+          saleId: 'sale-now',
+          date: today.toISOString(),
+          id: 1044,
+          name: 'Test hat',
+          category: 4,
+          quantity: 1,
+          price: 120,
+          cost: 80,
+        },
+      ]),
+    );
   });
-  await page.route('https://**/*', route => {
+  await page.route('https://**/*', (route) => {
     if (route.request().url().includes('/latest')) {
       const time = Math.floor(Date.now() / 1000);
-      return route.fulfill({ json: { data: { 1044: { high: 1400, highTime: time, low: 1200, lowTime: time - 60 }, 1050: { high: 2000, highTime: time - 30, low: 1800, lowTime: time - 90 } } } });
+      return route.fulfill({
+        json: {
+          data: {
+            1044: { high: 1400, highTime: time, low: 1200, lowTime: time - 60 },
+            1050: {
+              high: 2000,
+              highTime: time - 30,
+              low: 1800,
+              lowTime: time - 90,
+            },
+          },
+        },
+      });
     }
     return route.abort();
   });
   await page.goto('/');
-  await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
+  await page.waitForFunction(
+    () => document.documentElement.dataset.refreshing === 'false',
+  );
 });
 
 test('quote freshness excludes Owned and Invested Coins', async ({ page }) => {
   await page.evaluate(() => {
     const items = JSON.parse(window.testStorage.getItem('rs3-holdings'));
-    for (const category of [3, 4]) items.push({ id: 995, name: 'Coins', category, quantity: 10, unit: 1, automatic: false });
+    for (const category of [3, 4])
+      items.push({
+        id: 995,
+        name: 'Coins',
+        category,
+        quantity: 10,
+        unit: 1,
+        automatic: false,
+      });
     window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
   });
   await page.reload();
-  await expect(page.locator('#lastMarketCheck')).toContainText('2 of 2 quotes fresh');
+  await expect(page.locator('#lastMarketCheck')).toContainText(
+    '2 of 2 quotes fresh',
+  );
 });
 
-test('one holdings list shows ownership indicators and filters without changing portfolio data', async ({ page }) => {
+test('one holdings list shows ownership indicators and filters without changing portfolio data', async ({
+  page,
+}) => {
   await page.evaluate(() => {
     const items = JSON.parse(window.testStorage.getItem('rs3-holdings'));
-    items.push({ ...items[0], id: 1057, name: 'Owned hat', category: 0, quantity: 2 });
+    items.push({
+      ...items[0],
+      id: 1057,
+      name: 'Owned hat',
+      category: 0,
+      quantity: 2,
+    });
     window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
   });
-  await page.reload(); await openHoldings(page);
-  const filter = page.getByRole('combobox', { name: 'Filter holdings', exact: true });
+  await page.reload();
+  await openHoldings(page);
+  const filter = page.getByRole('combobox', {
+    name: 'Filter holdings',
+    exact: true,
+  });
   await expect(filter).toHaveValue('all');
   await expect(page.locator('#holdingsList .holding')).toHaveCount(3);
-  await expect(page.locator('#holdingsList .holding-kind')).toHaveText(['Invested', 'Owned', 'Owned']);
-  const before = await page.evaluate(() => window.testStorage.getItem('rs3-holdings'));
+  await expect(page.locator('#holdingsList .holding-kind')).toHaveText([
+    'Invested',
+    'Owned',
+    'Owned',
+  ]);
+  const before = await page.evaluate(() =>
+    window.testStorage.getItem('rs3-holdings'),
+  );
   await filter.selectOption('owned');
   await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
   await expect(page.locator('#holdingsList')).toContainText('Owned hat');
@@ -51,10 +133,14 @@ test('one holdings list shows ownership indicators and filters without changing 
   await expect(page.locator('#holdingsList')).toContainText('Test hat');
   await filter.selectOption('all');
   await expect(page.locator('#holdingsList .holding')).toHaveCount(3);
-  expect(await page.evaluate(() => window.testStorage.getItem('rs3-holdings'))).toBe(before);
+  expect(
+    await page.evaluate(() => window.testStorage.getItem('rs3-holdings')),
+  ).toBe(before);
 });
 
-test('desktop trading capital keeps the amount beside its label', async ({ page }) => {
+test('desktop trading capital keeps the amount beside its label', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
   const label = await page.locator('.trading-capital > span').boundingBox();
@@ -62,208 +148,429 @@ test('desktop trading capital keeps the amount beside its label', async ({ page 
   expect(value.x - label.x - label.width).toBeLessThanOrEqual(16);
 });
 
-test('reordering a filtered list preserves each holding and its ownership type', async ({ page }) => {
+test('reordering a filtered list preserves each holding and its ownership type', async ({
+  page,
+}) => {
   await page.evaluate(() => {
     const item = JSON.parse(window.testStorage.getItem('rs3-holdings'))[0];
-    window.testStorage.setItem('rs3-holdings', JSON.stringify([item, { ...item, id: 1058, name: 'Owned hat', category: 0, quantity: 7 }, { ...item, id: 1057, name: 'Other investment', quantity: 9 }]));
+    window.testStorage.setItem(
+      'rs3-holdings',
+      JSON.stringify([
+        item,
+        { ...item, id: 1058, name: 'Owned hat', category: 0, quantity: 7 },
+        { ...item, id: 1057, name: 'Other investment', quantity: 9 },
+      ]),
+    );
   });
-  await page.reload(); await openHoldings(page);
-  await page.getByRole('combobox', { name: 'Filter holdings', exact: true }).selectOption('invested');
+  await page.reload();
+  await openHoldings(page);
+  await page
+    .getByRole('combobox', { name: 'Filter holdings', exact: true })
+    .selectOption('invested');
   await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
   await page.locator('#holdingsList .holding').first().focus();
   await page.keyboard.press('ArrowDown');
-  const items = await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings')));
-  expect(items.map(item => item.id)).toEqual([1058, 1057, 1044, 995]);
-  expect(items.map(item => [item.quantity, item.category])).toEqual([[7, 0], [9, 4], [3, 4], [0, 3]]);
+  const items = await page.evaluate(() =>
+    JSON.parse(window.testStorage.getItem('rs3-holdings')),
+  );
+  expect(items.map((item) => item.id)).toEqual([1058, 1057, 1044, 995]);
+  expect(items.map((item) => [item.quantity, item.category])).toEqual([
+    [7, 0],
+    [9, 4],
+    [3, 4],
+    [0, 3],
+  ]);
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Filter holdings', exact: true })).toHaveValue('invested');
-  await expect(page.locator('#holdingsList .item-label')).toHaveText(['Other investment', 'Test hat']);
+  await expect(
+    page.getByRole('combobox', { name: 'Filter holdings', exact: true }),
+  ).toHaveValue('invested');
+  await expect(page.locator('#holdingsList .item-label')).toHaveText([
+    'Other investment',
+    'Test hat',
+  ]);
 });
 
-test('desktop buy and sell quotes stay together in compact aligned columns', async ({ page }) => {
+test('desktop buy and sell quotes stay together in compact aligned columns', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
   await page.getByRole('button', { name: 'Active Flips', exact: true }).click();
   const quotes = page.locator('#flipEditor .quote-details').first();
-  const buy = await quotes.locator('dt').nth(0).boundingBox(), sell = await quotes.locator('dt').nth(1).boundingBox();
+  const buy = await quotes.locator('dt').nth(0).boundingBox(),
+    sell = await quotes.locator('dt').nth(1).boundingBox();
   expect(sell.x - buy.x).toBeLessThanOrEqual(180);
   expect(sell.y).toBe(buy.y);
   const value = await quotes.locator('dd').nth(1).boundingBox();
   expect(value.x).toBe(sell.x);
 });
 
-test('instant buy and sell prices retain exact comma-separated GP values', async ({ page }) => {
+test('instant buy and sell prices retain exact comma-separated GP values', async ({
+  page,
+}) => {
   const time = Math.floor(Date.now() / 1000);
-  await page.route('https://prices.runescape.wiki/**/latest', route => route.fulfill({ json: { data: { 1050: { high: 12345678, highTime: time, low: 12000123, lowTime: time - 60 } } } }));
+  await page.route('https://prices.runescape.wiki/**/latest', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          1050: {
+            high: 12345678,
+            highTime: time,
+            low: 12000123,
+            lowTime: time - 60,
+          },
+        },
+      },
+    }),
+  );
   await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
+  await page.waitForFunction(
+    () => document.documentElement.dataset.refreshing === 'false',
+  );
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
   await expect(page.locator('#recentTradeRows')).toContainText('12.35M GP');
-  await expect(page.locator('#recentTradeRows [title="12,345,678 GP per item"]')).toHaveText('12.35M GP');
+  await expect(
+    page.locator('#recentTradeRows [title="12,345,678 GP per item"]'),
+  ).toHaveText('12.35M GP');
   await page.getByRole('button', { name: 'Active Flips', exact: true }).click();
-  await expect(page.locator('#flipEditor [data-trade-side="Instant buy"]')).toHaveText('12,345,678 GP');
-  await expect(page.locator('#flipEditor [data-trade-side="Instant sell"]')).toHaveText('12,000,123 GP');
+  await expect(
+    page.locator('#flipEditor [data-trade-side="Instant buy"]'),
+  ).toHaveText('12,345,678 GP');
+  await expect(
+    page.locator('#flipEditor [data-trade-side="Instant sell"]'),
+  ).toHaveText('12,000,123 GP');
 });
 
-test('Market Activity includes valid quotes below 1,000 GP', async ({ page }) => {
+test('Market Activity includes valid quotes below 1,000 GP', async ({
+  page,
+}) => {
   await page.evaluate(() => {
     const holdings = JSON.parse(window.testStorage.getItem('rs3-holdings'));
-    holdings.push({ id: 561, name: 'Low value item', category: 7, quantity: 1, unit: 500, automatic: true });
+    holdings.push({
+      id: 561,
+      name: 'Low value item',
+      category: 7,
+      quantity: 1,
+      unit: 500,
+      automatic: true,
+    });
     window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
   });
   const time = Math.floor(Date.now() / 1000);
-  await page.route('https://prices.runescape.wiki/**/latest', route => route.fulfill({ json: { data: {
-    1044: { high: 1400, highTime: time, low: 1200, lowTime: time - 60 },
-    1050: { high: 2000, highTime: time - 30, low: 1800, lowTime: time - 90 },
-    561: { high: 800, highTime: time, low: 700, lowTime: time - 60 }
-  } } }));
+  await page.route('https://prices.runescape.wiki/**/latest', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          1044: { high: 1400, highTime: time, low: 1200, lowTime: time - 60 },
+          1050: {
+            high: 2000,
+            highTime: time - 30,
+            low: 1800,
+            lowTime: time - 90,
+          },
+          561: { high: 800, highTime: time, low: 700, lowTime: time - 60 },
+        },
+      },
+    }),
+  );
   await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
+  await page.waitForFunction(
+    () => document.documentElement.dataset.refreshing === 'false',
+  );
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
-  await expect(page.locator('#recentTradeRows')).toContainText('Low value item');
+  await expect(page.locator('#recentTradeRows')).toContainText(
+    'Low value item',
+  );
   await expect(page.locator('#recentTradeRows')).toContainText('800 GP');
 });
 
-test('flip and holding cards expand their saved quotes newest first and collapse again', async ({ page }) => {
+test('flip and holding cards expand their saved quotes newest first and collapse again', async ({
+  page,
+}) => {
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
   await page.getByRole('button', { name: 'Active Flips', exact: true }).click();
-  const flip = page.locator('#flipEditor .flip-row').filter({ hasText: 'Santa hat' });
+  const flip = page
+    .locator('#flipEditor .flip-row')
+    .filter({ hasText: 'Santa hat' });
   await flip.locator('.position-summary').click();
-  const flipActivity = flip.getByRole('region', { name: 'Recent trades for Santa hat', exact: true });
+  const flipActivity = flip.getByRole('region', {
+    name: 'Recent trades for Santa hat',
+    exact: true,
+  });
   await expect(flipActivity).toBeVisible();
   const flipTrades = flipActivity.locator('.item-market-trade');
   await expect(flipTrades).toHaveCount(2);
-  expect(await flipTrades.evaluateAll(rows => rows.map(row => row.dataset.tradeSide))).toEqual(['Instant buy', 'Instant sell']);
-  await expect(flipTrades.nth(0).locator('[title="2,000 GP per item"]')).toBeVisible();
-  await expect(flipTrades.nth(1).locator('[title="1,800 GP per item"]')).toBeVisible();
-  const flipTimes = await flipTrades.locator('time').evaluateAll(times => times.map(time => Date.parse(time.dateTime)));
+  expect(
+    await flipTrades.evaluateAll((rows) =>
+      rows.map((row) => row.dataset.tradeSide),
+    ),
+  ).toEqual(['Instant buy', 'Instant sell']);
+  await expect(
+    flipTrades.nth(0).locator('[title="2,000 GP per item"]'),
+  ).toBeVisible();
+  await expect(
+    flipTrades.nth(1).locator('[title="1,800 GP per item"]'),
+  ).toBeVisible();
+  const flipTimes = await flipTrades
+    .locator('time')
+    .evaluateAll((times) => times.map((time) => Date.parse(time.dateTime)));
   expect(flipTimes[0]).toBeGreaterThan(flipTimes[1]);
   await flip.locator('.position-summary').click();
   await expect(flipActivity).toBeHidden();
 
-  await page.getByRole('button', { name: 'Long-term Holdings', exact: true }).click();
-  const holding = page.locator('#holdingsList .holding').filter({ hasText: 'Test hat' });
+  await page
+    .getByRole('button', { name: 'Long-term Holdings', exact: true })
+    .click();
+  const holding = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Test hat' });
   await holding.locator('.position-summary').click();
-  const holdingActivity = holding.getByRole('region', { name: 'Recent trades for Test hat', exact: true });
+  const holdingActivity = holding.getByRole('region', {
+    name: 'Recent trades for Test hat',
+    exact: true,
+  });
   await expect(holdingActivity).toBeVisible();
   const holdingTrades = holdingActivity.locator('.item-market-trade');
   await expect(holdingTrades).toHaveCount(2);
-  expect(await holdingTrades.evaluateAll(rows => rows.map(row => row.dataset.tradeSide))).toEqual(['Instant buy', 'Instant sell']);
-  await expect(holdingTrades.nth(0).locator('[title="1,400 GP per item"]')).toBeVisible();
-  await expect(holdingTrades.nth(1).locator('[title="1,200 GP per item"]')).toBeVisible();
+  expect(
+    await holdingTrades.evaluateAll((rows) =>
+      rows.map((row) => row.dataset.tradeSide),
+    ),
+  ).toEqual(['Instant buy', 'Instant sell']);
+  await expect(
+    holdingTrades.nth(0).locator('[title="1,400 GP per item"]'),
+  ).toBeVisible();
+  await expect(
+    holdingTrades.nth(1).locator('[title="1,200 GP per item"]'),
+  ).toBeVisible();
 });
 
-test('only one item card expands and its existing controls do not toggle activity', async ({ page }) => {
+test('only one item card expands and its existing controls do not toggle activity', async ({
+  page,
+}) => {
   await page.evaluate(() => {
     const holdings = JSON.parse(window.testStorage.getItem('rs3-holdings'));
-    holdings.push({ id: 1050, name: 'Santa hat', category: 4, quantity: 1, unit: 1800, automatic: false });
+    holdings.push({
+      id: 1050,
+      name: 'Santa hat',
+      category: 4,
+      quantity: 1,
+      unit: 1800,
+      automatic: false,
+    });
     window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
   });
   await page.reload();
-  await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
+  await page.waitForFunction(
+    () => document.documentElement.dataset.refreshing === 'false',
+  );
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
   await page.getByRole('button', { name: 'Active Flips', exact: true }).click();
-  const flip = page.locator('#flipEditor .flip-row').filter({ hasText: 'Santa hat' });
+  const flip = page
+    .locator('#flipEditor .flip-row')
+    .filter({ hasText: 'Santa hat' });
   const flipToggle = flip.locator('.item-activity-toggle');
   await flip.locator('.position-summary').click();
   await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
 
-  await flip.getByRole('button', { name: 'Actions for Santa hat', exact: true }).click();
+  await flip
+    .getByRole('button', { name: 'Actions for Santa hat', exact: true })
+    .click();
   await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
-  await page.getByRole('button', { name: 'Long-term Holdings', exact: true }).click();
-  const holding = page.locator('#holdingsList .holding').filter({ hasText: 'Santa hat' });
+  await page
+    .getByRole('button', { name: 'Long-term Holdings', exact: true })
+    .click();
+  const holding = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Santa hat' });
   const holdingToggle = holding.locator('.item-activity-toggle');
   await holdingToggle.focus();
   await page.keyboard.press('Enter');
   await expect(holdingToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(flipToggle).toHaveAttribute('aria-expanded', 'false');
 
-  await holding.getByRole('button', { name: 'Actions for Santa hat', exact: true }).click();
+  await holding
+    .getByRole('button', { name: 'Actions for Santa hat', exact: true })
+    .click();
   await expect(holdingToggle).toHaveAttribute('aria-expanded', 'true');
-  await holding.getByRole('button', { name: 'Edit Santa hat', exact: true }).click();
-  await page.getByRole('dialog').getByLabel('Quantity', { exact: true }).fill('2');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save changes', exact: true }).click();
-  const updatedHolding = page.locator('#holdingsList .holding').filter({ hasText: 'Santa hat' });
-  await expect(updatedHolding.locator('.item-activity-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await holding
+    .getByRole('button', { name: 'Edit Santa hat', exact: true })
+    .click();
+  await page
+    .getByRole('dialog')
+    .getByLabel('Quantity', { exact: true })
+    .fill('2');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Save changes', exact: true })
+    .click();
+  const updatedHolding = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Santa hat' });
+  await expect(updatedHolding.locator('.item-activity-toggle')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   await expect(updatedHolding.locator('.item-market-trade')).toHaveCount(2);
 });
 
-test('Coins and RS3 Spirit Shards have no expandable market activity', async ({ page }) => {
+test('Coins and RS3 Spirit Shards have no expandable market activity', async ({
+  page,
+}) => {
   await page.evaluate(() => {
     const holdings = JSON.parse(window.testStorage.getItem('rs3-holdings'));
-    holdings.push({ id: 12183, name: 'Spirit shards', category: 3, quantity: 20, unit: 25, automatic: true });
+    holdings.push({
+      id: 12183,
+      name: 'Spirit shards',
+      category: 3,
+      quantity: 20,
+      unit: 25,
+      automatic: true,
+    });
     window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
   });
-  await page.route('https://prices.runescape.wiki/**/latest', route => {
+  await page.route('https://prices.runescape.wiki/**/latest', (route) => {
     const time = Math.floor(Date.now() / 1000);
-    return route.fulfill({ json: { data: { 12183: { high: 30, highTime: time, low: 20, lowTime: time - 1 } } } });
+    return route.fulfill({
+      json: {
+        data: {
+          12183: { high: 30, highTime: time, low: 20, lowTime: time - 1 },
+        },
+      },
+    });
   });
-  await page.reload(); await openHoldings(page);
-  const coins = page.locator('#holdingsList .holding').filter({ hasText: 'Coins' });
+  await page.reload();
+  await openHoldings(page);
+  const coins = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Coins' });
   await coins.locator('.position-summary').click();
   await expect(coins.locator('.item-activity-toggle')).toHaveCount(0);
-  const shards = page.locator('#holdingsList .holding').filter({ hasText: 'Spirit shards' });
+  const shards = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Spirit shards' });
   await expect(shards.locator('.item-activity-toggle')).toHaveCount(0);
   await expect(shards.locator('.item-market-activity')).toHaveCount(0);
   await expect(shards.locator('.quote-details')).toHaveCount(0);
-  await expect(page.locator('#recentTradeRows')).not.toContainText('Spirit shards');
+  await expect(page.locator('#recentTradeRows')).not.toContainText(
+    'Spirit shards',
+  );
   await expect(shards.locator('.position-value')).toHaveText('500 GP');
 });
 
-test('expanded item activity fits mobile, tablet and desktop widths', async ({ page }) => {
+test('expanded item activity fits mobile, tablet and desktop widths', async ({
+  page,
+}) => {
   await openHoldings(page);
   for (const width of [320, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    const holding = page.locator('#holdingsList .holding').filter({ hasText: 'Test hat' });
-    if (await holding.locator('.item-activity-toggle').getAttribute('aria-expanded') !== 'true') await holding.locator('.position-summary').click();
-    const panel = holding.locator('.item-market-activity'), bounds = await panel.boundingBox();
+    const holding = page
+      .locator('#holdingsList .holding')
+      .filter({ hasText: 'Test hat' });
+    if (
+      (await holding
+        .locator('.item-activity-toggle')
+        .getAttribute('aria-expanded')) !== 'true'
+    )
+      await holding.locator('.position-summary').click();
+    const panel = holding.locator('.item-market-activity'),
+      bounds = await panel.boundingBox();
     await expect(panel).toBeVisible();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
     await holding.locator('.position-summary').click();
     await expect(panel).toBeHidden();
   }
 });
 
-test('Trading has three flat views, one capital total and one price footer', async ({ page }) => {
+test('Trading has three flat views, one capital total and one price footer', async ({
+  page,
+}) => {
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
   const views = page.getByRole('group', { name: 'Trading view', exact: true });
-  await expect(nav(page).getByRole('button', { name: 'Holdings', exact: true })).toHaveCount(0);
+  await expect(
+    nav(page).getByRole('button', { name: 'Holdings', exact: true }),
+  ).toHaveCount(0);
   await expect(page.locator('#holdings, #longtermRows')).toHaveCount(0);
-  await expect(views.getByRole('button')).toHaveText(['Market Activity', 'Active Flips', 'Long-term Holdings']);
-  await expect(views.getByRole('button', { name: 'Market Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(views.getByRole('button')).toHaveText([
+    'Market Activity',
+    'Active Flips',
+    'Long-term Holdings',
+  ]);
+  await expect(
+    views.getByRole('button', { name: 'Market Activity', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#tradingCapital')).toHaveText('3,800 GP');
-  await views.getByRole('button', { name: 'Active Flips', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Add flip', exact: true })).toBeVisible();
-  await expect(page.locator('#flipEditor .quote-details')).toContainText('Instant buy');
-  await expect(page.locator('#flipEditor .quote-details')).toContainText('Instant sell');
-  await views.getByRole('button', { name: 'Long-term Holdings', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Add flip', exact: true })).toBeHidden();
+  await views
+    .getByRole('button', { name: 'Active Flips', exact: true })
+    .click();
+  await expect(
+    page.getByRole('button', { name: 'Add flip', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('#flipEditor .quote-details')).toContainText(
+    'Instant buy',
+  );
+  await expect(page.locator('#flipEditor .quote-details')).toContainText(
+    'Instant sell',
+  );
+  await views
+    .getByRole('button', { name: 'Long-term Holdings', exact: true })
+    .click();
+  await expect(
+    page.getByRole('button', { name: 'Add flip', exact: true }),
+  ).toBeHidden();
   await expect(page.locator('#holdingsList')).toContainText('Test hat');
   await openHoldings(page);
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
-  await expect(views.getByRole('button', { name: 'Long-term Holdings', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await views.getByRole('button', { name: 'Market Activity', exact: true }).click();
+  await expect(
+    views.getByRole('button', { name: 'Long-term Holdings', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await views
+    .getByRole('button', { name: 'Market Activity', exact: true })
+    .click();
   await expect(page.locator('#recentTradeRows .trade-report')).toHaveCount(4);
-  await expect(page.locator('#recentTradeRows .trade-report').first()).toContainText('Test hat');
-  await expect(page.locator('#recentTradeRows .trade-report').nth(1)).toContainText('Santa hat');
+  await expect(
+    page.locator('#recentTradeRows .trade-report').first(),
+  ).toContainText('Test hat');
+  await expect(
+    page.locator('#recentTradeRows .trade-report').nth(1),
+  ).toContainText('Santa hat');
   await expect(page.locator('[data-trade-group]')).toHaveCount(0);
   await expect(page.locator('#priceFooter #lastMarketCheck')).toBeVisible();
   await expect(page.locator('#priceFooter #wikiSource')).toHaveCount(1);
   await page.reload();
-  await expect(views.getByRole('button', { name: 'Market Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    views.getByRole('button', { name: 'Market Activity', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('holding rows use neutral linked names and an accessible overflow menu', async ({ page }) => {
+test('holding rows use neutral linked names and an accessible overflow menu', async ({
+  page,
+}) => {
   await openHoldings(page);
   const row = page.locator('#holdingsList .holding').first();
   const name = row.getByRole('link', { name: 'Test hat', exact: true });
-  expect(await name.evaluate(element => getComputedStyle(element).color === getComputedStyle(document.body).color)).toBe(true);
+  expect(
+    await name.evaluate(
+      (element) =>
+        getComputedStyle(element).color ===
+        getComputedStyle(document.body).color,
+    ),
+  ).toBe(true);
   await expect(name).toHaveCSS('text-decoration-line', 'none');
   await expect(row.locator('.position-value')).toHaveText('300 GP');
-  await expect(row.getByRole('button', { name: 'Edit Test hat', exact: true })).toBeHidden();
-  const actions = row.getByRole('button', { name: 'Actions for Test hat', exact: true });
+  await expect(
+    row.getByRole('button', { name: 'Edit Test hat', exact: true }),
+  ).toBeHidden();
+  const actions = row.getByRole('button', {
+    name: 'Actions for Test hat',
+    exact: true,
+  });
   await actions.click();
   await expect(actions).toHaveAttribute('aria-expanded', 'true');
   await row.getByRole('button', { name: 'Edit Test hat', exact: true }).click();
@@ -272,32 +579,60 @@ test('holding rows use neutral linked names and an accessible overflow menu', as
   await expect(actions).toBeFocused();
 });
 
-test('choosing a dropdown option clears focus from the closed control', async ({ page }) => {
+test('choosing a dropdown option clears focus from the closed control', async ({
+  page,
+}) => {
   await openHoldings(page);
-  const filter = page.getByRole('combobox', { name: 'Filter holdings', exact: true });
+  const filter = page.getByRole('combobox', {
+    name: 'Filter holdings',
+    exact: true,
+  });
   await filter.focus();
   await filter.selectOption('owned');
   await expect(filter).not.toBeFocused();
 });
 
-test('a migrated legacy Trading selection cannot override later Market Activity selections', async ({ page }) => {
-  await page.evaluate(() => { sessionStorage.setItem('rs3-current-page', 'trades'); sessionStorage.setItem('rs3-trade-group', 'holding'); });
+test('a migrated legacy Trading selection cannot override later Market Activity selections', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem('rs3-current-page', 'trades');
+    sessionStorage.setItem('rs3-trade-group', 'holding');
+  });
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Long-term Holdings', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Market Activity', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Long-term Holdings', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page
+    .getByRole('button', { name: 'Market Activity', exact: true })
+    .click();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Market Activity', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    page.getByRole('button', { name: 'Market Activity', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('a saved Holdings page opens the consolidated Long-term Holdings view', async ({ page }) => {
-  await page.evaluate(() => sessionStorage.setItem('rs3-current-page', 'holdings'));
+test('a saved Holdings page opens the consolidated Long-term Holdings view', async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    sessionStorage.setItem('rs3-current-page', 'holdings'),
+  );
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Long-term Holdings', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Add item', exact: true })).toBeVisible();
-  await expect(nav(page).getByRole('button', { name: 'Trading', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(
+    page.getByRole('button', { name: 'Long-term Holdings', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    page.getByRole('button', { name: 'Add item', exact: true }),
+  ).toBeVisible();
+  await expect(
+    nav(page).getByRole('button', { name: 'Trading', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
 });
 
-test('Long-term Holdings edits the correct Owned or Invested position when IDs match', async ({ page }) => {
+test('Long-term Holdings edits the correct Owned or Invested position when IDs match', async ({
+  page,
+}) => {
   await page.evaluate(() => {
     const items = JSON.parse(window.testStorage.getItem('rs3-holdings'));
     items.push({ ...items[0], category: 0, quantity: 1 });
@@ -305,44 +640,99 @@ test('Long-term Holdings edits the correct Owned or Invested position when IDs m
   });
   await page.reload();
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
-  await page.getByRole('button', { name: 'Long-term Holdings', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Filter holdings', exact: true }).selectOption('owned');
-  const row = page.locator('#holdingsList .holding').filter({ has: page.getByRole('button', { name: 'Actions for Test hat', exact: true }) });
-  await row.getByRole('button', { name: 'Actions for Test hat', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Long-term Holdings', exact: true })
+    .click();
+  await page
+    .getByRole('combobox', { name: 'Filter holdings', exact: true })
+    .selectOption('owned');
+  const row = page.locator('#holdingsList .holding').filter({
+    has: page.getByRole('button', {
+      name: 'Actions for Test hat',
+      exact: true,
+    }),
+  });
+  await row
+    .getByRole('button', { name: 'Actions for Test hat', exact: true })
+    .click();
   await row.getByRole('button', { name: 'Edit Test hat', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Quantity', { exact: true }).fill('5');
-  await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
-  expect(await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings')).map(item => item.quantity))).toEqual([3, 0, 5]);
-  await expect(row.getByRole('button', { name: 'Actions for Test hat', exact: true })).toBeFocused();
+  await dialog
+    .getByRole('button', { name: 'Save changes', exact: true })
+    .click();
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(window.testStorage.getItem('rs3-holdings')).map(
+        (item) => item.quantity,
+      ),
+    ),
+  ).toEqual([3, 0, 5]);
+  await expect(
+    row.getByRole('button', { name: 'Actions for Test hat', exact: true }),
+  ).toBeFocused();
 });
 
-test('removing the final non-cash holding returns focus to the permanent Coins row', async ({ page }) => {
+test('removing the final non-cash holding returns focus to the permanent Coins row', async ({
+  page,
+}) => {
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
-  const tab = page.getByRole('button', { name: 'Long-term Holdings', exact: true });
+  const tab = page.getByRole('button', {
+    name: 'Long-term Holdings',
+    exact: true,
+  });
   await tab.click();
   const row = page.locator('#holdingsList .holding');
-  await row.getByRole('button', { name: 'Actions for Test hat', exact: true }).click();
-  await row.getByRole('button', { name: 'Remove Test hat', exact: true }).click();
+  await row
+    .getByRole('button', { name: 'Actions for Test hat', exact: true })
+    .click();
+  await row
+    .getByRole('button', { name: 'Remove Test hat', exact: true })
+    .click();
   await expect(page.locator('#holdingsList .holding')).toHaveCount(1);
   await expect(page.locator('#holdingsList')).toContainText('Coins');
-  await expect(page.getByRole('button', { name: 'Actions for Coins', exact: true })).toBeFocused();
+  await expect(
+    page.getByRole('button', { name: 'Actions for Coins', exact: true }),
+  ).toBeFocused();
 });
 
-test('overflow options near the bottom stay above fixed navigation and dismiss with Escape', async ({ page }) => {
+test('overflow options near the bottom stay above fixed navigation and dismiss with Escape', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.evaluate(() => {
     const item = JSON.parse(window.testStorage.getItem('rs3-holdings'))[0];
-    window.testStorage.setItem('rs3-holdings', JSON.stringify(Array.from({ length: 12 }, (_, index) => ({ ...item, id: 3000 + index, name: 'Holding ' + index }))));
+    window.testStorage.setItem(
+      'rs3-holdings',
+      JSON.stringify(
+        Array.from({ length: 12 }, (_, index) => ({
+          ...item,
+          id: 3000 + index,
+          name: 'Holding ' + index,
+        })),
+      ),
+    );
   });
   await page.reload();
   await openHoldings(page);
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  const row = page.locator('#holdingsList .holding').filter({ has: page.getByRole('button', { name: 'Actions for Holding 11', exact: true }) }), trigger = row.getByRole('button', { name: 'Actions for Holding 11', exact: true });
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  const row = page.locator('#holdingsList .holding').filter({
+      has: page.getByRole('button', {
+        name: 'Actions for Holding 11',
+        exact: true,
+      }),
+    }),
+    trigger = row.getByRole('button', {
+      name: 'Actions for Holding 11',
+      exact: true,
+    });
   await trigger.click();
   const menu = row.locator('.overflow-options');
   await expect(menu).toBeVisible();
-  const bounds = await menu.boundingBox(), navigation = await nav(page).boundingBox();
+  const bounds = await menu.boundingBox(),
+    navigation = await nav(page).boundingBox();
   expect(bounds.y).toBeGreaterThanOrEqual(0);
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(navigation.y);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
@@ -351,37 +741,60 @@ test('overflow options near the bottom stay above fixed navigation and dismiss w
   await expect(trigger).toBeFocused();
 });
 
-test('overflow menus scroll internally when neither side has enough room for every action', async ({ page }) => {
+test('overflow menus scroll internally when neither side has enough room for every action', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 320, height: 420 });
   await page.evaluate(() => {
     const item = JSON.parse(window.testStorage.getItem('rs3-holdings'))[0];
-    window.testStorage.setItem('rs3-holdings', JSON.stringify(Array.from({ length: 10 }, (_, index) => ({ ...item, id: 3000 + index, name: 'Holding ' + index }))));
+    window.testStorage.setItem(
+      'rs3-holdings',
+      JSON.stringify(
+        Array.from({ length: 10 }, (_, index) => ({
+          ...item,
+          id: 3000 + index,
+          name: 'Holding ' + index,
+        })),
+      ),
+    );
   });
   await page.reload();
   await openHoldings(page);
   await page.evaluate(() => window.scrollTo(0, 70));
   const row = page.locator('#holdingsList .holding').first();
-  await row.getByRole('button', { name: 'Actions for Holding 0', exact: true }).click();
+  await row
+    .getByRole('button', { name: 'Actions for Holding 0', exact: true })
+    .click();
   const menu = row.locator('.overflow-options');
-  const bounds = await menu.boundingBox(), navigation = await nav(page).boundingBox();
+  const bounds = await menu.boundingBox(),
+    navigation = await nav(page).boundingBox();
   expect(bounds.y).toBeGreaterThanOrEqual(0);
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(navigation.y);
-  const remove = menu.getByRole('button', { name: 'Remove Holding 0', exact: true });
+  const remove = menu.getByRole('button', {
+    name: 'Remove Holding 0',
+    exact: true,
+  });
   await remove.scrollIntoViewIfNeeded();
   const button = await remove.boundingBox();
   expect(button.y).toBeGreaterThanOrEqual(0);
   expect(button.y + button.height).toBeLessThanOrEqual(navigation.y);
 });
 
-test('History presents current wealth, a useful first-snapshot state and a 2 by 2 sales summary', async ({ page }) => {
+test('History presents current wealth, a useful first-snapshot state and a 2 by 2 sales summary', async ({
+  page,
+}) => {
   const wealth = await page.locator('#totalWealth').textContent();
   await nav(page).getByRole('button', { name: 'History', exact: true }).click();
   await expect(page.locator('#historyTotal')).toHaveText(wealth);
   await expect(page.locator('#historyChart')).toBeHidden();
-  await expect(page.locator('#historyEmpty')).toContainText(/more history|more snapshots/i);
+  await expect(page.locator('#historyEmpty')).toContainText(
+    /more history|more snapshots/i,
+  );
   const cells = page.locator('#salesSummary .sales-totals > div');
   await expect(cells).toHaveCount(4);
-  const bounds = await Promise.all((await cells.all()).map(cell => cell.boundingBox()));
+  const bounds = await Promise.all(
+    (await cells.all()).map((cell) => cell.boundingBox()),
+  );
   expect(bounds[0].y).toBe(bounds[1].y);
   expect(bounds[2].y).toBe(bounds[3].y);
   expect(bounds[2].y).toBeGreaterThan(bounds[0].y);
@@ -392,32 +805,51 @@ test('History presents current wealth, a useful first-snapshot state and a 2 by 
   await range.selectOption('custom');
   await expect(page.getByLabel('Start date', { exact: true })).toBeVisible();
   await page.getByLabel('Start date', { exact: true }).fill('2099-01-01');
-  await expect(page.locator('#salesEmpty')).toHaveText('No sales in this date range.');
+  await expect(page.locator('#salesEmpty')).toHaveText(
+    'No sales in this date range.',
+  );
   await range.selectOption('all');
   await expect(page.locator('#salesRows .sales-row')).toHaveCount(1);
   await expect(page.getByLabel('Start date', { exact: true })).toBeHidden();
 });
 
 for (const width of [320, 390, 768, 1280]) {
-  test(`all Trading views, menus and page footer fit at ${width}px`, async ({ page }) => {
+  test(`all Trading views, menus and page footer fit at ${width}px`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ colorScheme: 'dark' });
-    await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
-    for (const view of ['Active Flips', 'Long-term Holdings', 'Market Activity']) {
+    await nav(page)
+      .getByRole('button', { name: 'Trading', exact: true })
+      .click();
+    for (const view of [
+      'Active Flips',
+      'Long-term Holdings',
+      'Market Activity',
+    ]) {
       await page.getByRole('button', { name: view, exact: true }).click();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
     }
     await page.locator('#wikiSource').scrollIntoViewIfNeeded();
     if (width <= 640) {
-      const footer = await page.locator('#wikiSource').boundingBox(), navigation = await nav(page).boundingBox();
+      const footer = await page.locator('#wikiSource').boundingBox(),
+        navigation = await nav(page).boundingBox();
       expect(footer.y + footer.height).toBeLessThanOrEqual(navigation.y);
     }
   });
 }
 
-test('holding quotes appear only on expansion and expansion controls have no arrows', async ({ page }) => {
+test('holding quotes appear only on expansion and expansion controls have no arrows', async ({
+  page,
+}) => {
   await openHoldings(page);
-  const holding = page.locator('#holdingsList .holding').filter({ hasText: 'Test hat' });
+  const holding = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Test hat' });
   await expect(holding.locator('.quote-details')).toBeHidden();
   await expect(holding.locator('.item-activity-toggle')).toHaveText('');
   await holding.locator('.position-summary').click();
@@ -426,13 +858,25 @@ test('holding quotes appear only on expansion and expansion controls have no arr
   await expect(holding.locator('.quote-details')).toBeHidden();
 });
 
-test('pointer dismissal leaves no button outline while keyboard focus stays visible', async ({ page }) => {
+test('pointer dismissal leaves no button outline while keyboard focus stays visible', async ({
+  page,
+}) => {
   await openHoldings(page);
-  const holding = page.locator('#holdingsList .holding').filter({ hasText: 'Test hat' });
-  const trigger = holding.getByRole('button', { name: 'Actions for Test hat', exact: true });
+  const holding = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Test hat' });
+  const trigger = holding.getByRole('button', {
+    name: 'Actions for Test hat',
+    exact: true,
+  });
   await trigger.click();
-  await holding.getByRole('button', { name: 'Edit Test hat', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await holding
+    .getByRole('button', { name: 'Edit Test hat', exact: true })
+    .click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Cancel', exact: true })
+    .click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(trigger).toHaveCSS('outline-style', 'none');
   await trigger.click();
@@ -444,7 +888,9 @@ test('pointer dismissal leaves no button outline while keyboard focus stays visi
   await expect(trigger).toHaveCSS('outline-style', 'solid');
 });
 
-test('sales menu reserves space beside the proceeds at narrow and wide widths', async ({ page }) => {
+test('sales menu reserves space beside the proceeds at narrow and wide widths', async ({
+  page,
+}) => {
   await nav(page).getByRole('button', { name: 'History', exact: true }).click();
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 });
@@ -455,18 +901,36 @@ test('sales menu reserves space beside the proceeds at narrow and wide widths', 
   }
 });
 
-test('Trading remembers each selected sub-tab after navigating away and reloading', async ({ page }) => {
+test('Trading remembers each selected sub-tab after navigating away and reloading', async ({
+  page,
+}) => {
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
-  for (const name of ['Active Flips', 'Long-term Holdings', 'Market Activity']) {
+  for (const name of [
+    'Active Flips',
+    'Long-term Holdings',
+    'Market Activity',
+  ]) {
     await page.getByRole('button', { name, exact: true }).click();
     for (const destination of ['History', 'Settings']) {
-      await nav(page).getByRole('button', { name: destination, exact: true }).click();
-      await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
-      await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await nav(page)
+        .getByRole('button', { name: destination, exact: true })
+        .click();
+      await nav(page)
+        .getByRole('button', { name: 'Trading', exact: true })
+        .click();
+      await expect(
+        page.getByRole('button', { name, exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
     }
-    await nav(page).getByRole('button', { name: 'History', exact: true }).click();
+    await nav(page)
+      .getByRole('button', { name: 'History', exact: true })
+      .click();
     await page.reload();
-    await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
-    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await nav(page)
+      .getByRole('button', { name: 'Trading', exact: true })
+      .click();
+    await expect(
+      page.getByRole('button', { name, exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
   }
 });

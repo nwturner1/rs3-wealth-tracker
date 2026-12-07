@@ -18,6 +18,24 @@ Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) in your browser. The serve
 
 Local development uses isolated browser-storage test backups where supported. It does not write to your desktop OneDrive folder or connect to Microsoft. Direct OneDrive sign-in currently requires the published tracker and its registered redirect URI.
 
+## Formatting and commit hooks
+
+`npm ci` installs the Husky pre-commit hook automatically. Each commit runs
+Prettier on staged JavaScript, JSON, CSS, HTML, Markdown, YAML and web manifest
+files through lint-staged, then includes the formatted changes in the commit.
+Unstaged edits in partially staged files are preserved. If formatting fails,
+the commit stops so you can fix the error and try again.
+
+```sh
+npm run format
+npm run format:check
+```
+
+Use `format` to format the repository and `format:check` to check it without
+changing files. Generated output, dependencies and the npm lockfile are excluded.
+The deployment workflow also checks formatting. After installing dependencies
+with lifecycle scripts disabled, run `npm run prepare` to enable the hooks.
+
 ## Tests
 
 With Node.js 24, npm and Microsoft Edge installed on Windows:
