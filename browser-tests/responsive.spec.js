@@ -2,7 +2,7 @@ import { test, expect, editItem, itemAction, openHoldings } from './fixtures.js'
 
 const hat = { id: 1044, name: 'Test hat', category: 4, quantity: 3, unit: 100, cost: 80, automatic: false };
 const nav = page => page.getByRole('navigation', { name: 'Views' });
-const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings')));
+const stored = page => page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings')));
 const runtimeErrors = new WeakMap();
 async function edit(page) {
   await editItem(page, 'Test hat');
@@ -16,10 +16,10 @@ test.beforeEach(async ({ page }) => {
   const errors = []; runtimeErrors.set(page, errors);
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(({ hat }) => {
-    if (!localStorage.getItem('rs3-holdings')) {
-      localStorage.setItem('rs3-holdings', JSON.stringify([hat]));
-      localStorage.setItem('rs3-flips', JSON.stringify([{ id: 1050, name: 'Santa hat', quantity: 2, buy: null, target: null }]));
-      localStorage.setItem('rs3-history', JSON.stringify([{ date: '2026-12-01', value: 250 }, { date: '2026-12-02', value: 300 }]));
+    if (!window.testStorage.getItem('rs3-holdings')) {
+      window.testStorage.setItem('rs3-holdings', JSON.stringify([hat]));
+      window.testStorage.setItem('rs3-flips', JSON.stringify([{ id: 1050, name: 'Santa hat', quantity: 2, buy: null, target: null }]));
+      window.testStorage.setItem('rs3-history', JSON.stringify([{ date: '2026-12-01', value: 250 }, { date: '2026-12-02', value: 300 }]));
     }
   }, { hat });
   await page.route('https://**/*', route => {
@@ -80,7 +80,7 @@ test('search and flip editing use the same responsive dialog', async ({ page }) 
   await editItem(page, 'Santa hat');
   await dialog.getByLabel('Quantity', { exact: true }).fill('4');
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-flips'))[0].quantity)).toBe(4);
+  expect(await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-flips'))[0].quantity)).toBe(4);
 });
 
 test('cancelling the add-details dialog does not add an item', async ({ page }) => {
@@ -132,8 +132,8 @@ test('partial sales credit Coins, expand in History, and undo correctly', async 
 test('dialogs contain keyboard focus, preserve drafts during a quote refresh, and restore focus', async ({ page }) => {
   await page.clock.install();
   await page.evaluate(() => {
-    const items = JSON.parse(localStorage.getItem('rs3-holdings')); items[0].automatic = true;
-    localStorage.setItem('rs3-holdings', JSON.stringify(items));
+    const items = JSON.parse(window.testStorage.getItem('rs3-holdings')); items[0].automatic = true;
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
   });
   let quote = 110;
   await page.route('https://prices.runescape.wiki/**/latest', route => route.fulfill({ json: { data: { 1044: { high: quote, highTime: Math.floor(Date.now() / 1000) } } } }));
@@ -200,7 +200,7 @@ test('rows reorder with the keyboard and retain the new order after reload', asy
 
 test('game switching preserves separate portfolios and contextual editing', async ({ page }) => {
   await page.evaluate(() => {
-    localStorage.setItem('osrs-holdings', JSON.stringify([{ id: 1515, name: 'Yew logs', category: 4, quantity: 20, unit: 250, automatic: false }]));
+    window.testStorage.setItem('osrs-holdings', JSON.stringify([{ id: 1515, name: 'Yew logs', category: 4, quantity: 20, unit: 250, automatic: false }]));
   });
   await page.locator('#gameMode').click();
   await expect(page.locator('#gameModeLabel')).toHaveText('Old School');
@@ -208,7 +208,7 @@ test('game switching preserves separate portfolios and contextual editing', asyn
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Quantity', { exact: true }).fill('30');
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('osrs-holdings'))[0].quantity)).toBe(30);
+  expect(await page.evaluate(() => JSON.parse(window.testStorage.getItem('osrs-holdings'))[0].quantity)).toBe(30);
   await page.locator('#gameMode').click();
   await expect(page.getByRole('button', { name: 'Actions for Test hat', exact: true })).toBeVisible();
   expect((await stored(page))[0].quantity).toBe(3);
@@ -217,10 +217,10 @@ test('game switching preserves separate portfolios and contextual editing', asyn
 test('long names, large values and a short viewport fit within the sheet', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 420 });
   await page.evaluate(() => {
-    const items = JSON.parse(localStorage.getItem('rs3-holdings'));
+    const items = JSON.parse(window.testStorage.getItem('rs3-holdings'));
     items[0].name = 'A very long RuneScape holding name '.repeat(4);
     items[0].quantity = 1000000000; items[0].unit = 1000000;
-    localStorage.setItem('rs3-holdings', JSON.stringify(items));
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
   });
   await page.reload();
   await page.locator('#holdingsList .edit-position').click();

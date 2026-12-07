@@ -3,12 +3,12 @@ import { test, expect, openHoldings } from './fixtures.js';
 const nav = page => page.getByRole('navigation', { name: 'Views' });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    if (localStorage.getItem('rs3-holdings')) return;
+    if (window.testStorage.getItem('rs3-holdings')) return;
     const today = new Date(), day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
-    localStorage.setItem('rs3-holdings', JSON.stringify([{ id: 1044, name: 'Test hat', category: 4, quantity: 3, unit: 100, cost: 80, automatic: false }]));
-    localStorage.setItem('rs3-flips', JSON.stringify([{ id: 1050, name: 'Santa hat', quantity: 2, buy: null, target: null }]));
-    localStorage.setItem('rs3-history', JSON.stringify([{ date: day, value: 300 }]));
-    localStorage.setItem('rs3-sales', JSON.stringify([{ saleId: 'sale-now', date: today.toISOString(), id: 1044, name: 'Test hat', category: 4, quantity: 1, price: 120, cost: 80 }]));
+    window.testStorage.setItem('rs3-holdings', JSON.stringify([{ id: 1044, name: 'Test hat', category: 4, quantity: 3, unit: 100, cost: 80, automatic: false }]));
+    window.testStorage.setItem('rs3-flips', JSON.stringify([{ id: 1050, name: 'Santa hat', quantity: 2, buy: null, target: null }]));
+    window.testStorage.setItem('rs3-history', JSON.stringify([{ date: day, value: 300 }]));
+    window.testStorage.setItem('rs3-sales', JSON.stringify([{ saleId: 'sale-now', date: today.toISOString(), id: 1044, name: 'Test hat', category: 4, quantity: 1, price: 120, cost: 80 }]));
   });
   await page.route('https://**/*', route => {
     if (route.request().url().includes('/latest')) {
@@ -23,16 +23,16 @@ test.beforeEach(async ({ page }) => {
 
 test('one holdings list shows ownership indicators and filters without changing portfolio data', async ({ page }) => {
   await page.evaluate(() => {
-    const items = JSON.parse(localStorage.getItem('rs3-holdings'));
+    const items = JSON.parse(window.testStorage.getItem('rs3-holdings'));
     items.push({ ...items[0], id: 1057, name: 'Owned hat', category: 0, quantity: 2 });
-    localStorage.setItem('rs3-holdings', JSON.stringify(items));
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
   });
   await page.reload(); await openHoldings(page);
   const filter = page.getByRole('combobox', { name: 'Filter holdings', exact: true });
   await expect(filter).toHaveValue('all');
   await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
   await expect(page.locator('#holdingsList .holding-kind')).toHaveText(['Invested', 'Owned']);
-  const before = await page.evaluate(() => localStorage.getItem('rs3-holdings'));
+  const before = await page.evaluate(() => window.testStorage.getItem('rs3-holdings'));
   await filter.selectOption('owned');
   await expect(page.locator('#holdingsList .holding')).toHaveCount(1);
   await expect(page.locator('#holdingsList')).toContainText('Owned hat');
@@ -41,7 +41,7 @@ test('one holdings list shows ownership indicators and filters without changing 
   await expect(page.locator('#holdingsList')).toContainText('Test hat');
   await filter.selectOption('all');
   await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
-  expect(await page.evaluate(() => localStorage.getItem('rs3-holdings'))).toBe(before);
+  expect(await page.evaluate(() => window.testStorage.getItem('rs3-holdings'))).toBe(before);
 });
 
 test('desktop trading capital keeps the amount beside its label', async ({ page }) => {
@@ -54,15 +54,15 @@ test('desktop trading capital keeps the amount beside its label', async ({ page 
 
 test('reordering a filtered list preserves each holding and its ownership type', async ({ page }) => {
   await page.evaluate(() => {
-    const item = JSON.parse(localStorage.getItem('rs3-holdings'))[0];
-    localStorage.setItem('rs3-holdings', JSON.stringify([item, { ...item, id: 1058, name: 'Owned hat', category: 0, quantity: 7 }, { ...item, id: 1057, name: 'Other investment', quantity: 9 }]));
+    const item = JSON.parse(window.testStorage.getItem('rs3-holdings'))[0];
+    window.testStorage.setItem('rs3-holdings', JSON.stringify([item, { ...item, id: 1058, name: 'Owned hat', category: 0, quantity: 7 }, { ...item, id: 1057, name: 'Other investment', quantity: 9 }]));
   });
   await page.reload(); await openHoldings(page);
   await page.getByRole('combobox', { name: 'Filter holdings', exact: true }).selectOption('invested');
   await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
   await page.locator('#holdingsList .holding').first().focus();
   await page.keyboard.press('ArrowDown');
-  const items = await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings')));
+  const items = await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings')));
   expect(items.map(item => item.id)).toEqual([1058, 1057, 1044]);
   expect(items.map(item => [item.quantity, item.category])).toEqual([[7, 0], [9, 4], [3, 4]]);
   await page.reload();
@@ -159,9 +159,9 @@ test('a saved Holdings page opens the consolidated Long-term Holdings view', asy
 
 test('Long-term Holdings edits the correct Owned or Invested position when IDs match', async ({ page }) => {
   await page.evaluate(() => {
-    const items = JSON.parse(localStorage.getItem('rs3-holdings'));
+    const items = JSON.parse(window.testStorage.getItem('rs3-holdings'));
     items.push({ ...items[0], category: 0, quantity: 1 });
-    localStorage.setItem('rs3-holdings', JSON.stringify(items));
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
   });
   await page.reload();
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
@@ -173,7 +173,7 @@ test('Long-term Holdings edits the correct Owned or Invested position when IDs m
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Quantity', { exact: true }).fill('5');
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings')).map(item => item.quantity))).toEqual([3, 5]);
+  expect(await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings')).map(item => item.quantity))).toEqual([3, 5]);
   await expect(row.getByRole('button', { name: 'Actions for Test hat', exact: true })).toBeFocused();
 });
 
@@ -191,8 +191,8 @@ test('removing the final long-term holding returns focus to a visible control', 
 test('overflow options near the bottom stay above fixed navigation and dismiss with Escape', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.evaluate(() => {
-    const item = JSON.parse(localStorage.getItem('rs3-holdings'))[0];
-    localStorage.setItem('rs3-holdings', JSON.stringify(Array.from({ length: 12 }, (_, index) => ({ ...item, id: 3000 + index, name: 'Holding ' + index }))));
+    const item = JSON.parse(window.testStorage.getItem('rs3-holdings'))[0];
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(Array.from({ length: 12 }, (_, index) => ({ ...item, id: 3000 + index, name: 'Holding ' + index }))));
   });
   await page.reload();
   await openHoldings(page);
@@ -213,8 +213,8 @@ test('overflow options near the bottom stay above fixed navigation and dismiss w
 test('overflow menus scroll internally when neither side has enough room for every action', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 420 });
   await page.evaluate(() => {
-    const item = JSON.parse(localStorage.getItem('rs3-holdings'))[0];
-    localStorage.setItem('rs3-holdings', JSON.stringify(Array.from({ length: 10 }, (_, index) => ({ ...item, id: 3000 + index, name: 'Holding ' + index }))));
+    const item = JSON.parse(window.testStorage.getItem('rs3-holdings'))[0];
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(Array.from({ length: 10 }, (_, index) => ({ ...item, id: 3000 + index, name: 'Holding ' + index }))));
   });
   await page.reload();
   await openHoldings(page);

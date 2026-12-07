@@ -2,9 +2,9 @@ import { test, expect } from './fixtures.js';
 
 test('item images load in every tab before the tab is opened', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('rs3-holdings', JSON.stringify([1044, 1050].map(id => ({ id, name: 'Holding ' + id, category: 0, quantity: 1, unit: 100, automatic: false }))));
-    localStorage.setItem('rs3-flips', JSON.stringify([{ id: 1057, name: 'Flip', quantity: 1 }]));
-    localStorage.setItem('rs3-sales', JSON.stringify([{ saleId: 'sale', date: '2026-12-01T12:00:00Z', id: 561, name: 'Sold item', category: 0, quantity: 1, price: 100, cost: 50 }]));
+    window.testStorage.setItem('rs3-holdings', JSON.stringify([1044, 1050].map(id => ({ id, name: 'Holding ' + id, category: 0, quantity: 1, unit: 100, automatic: false }))));
+    window.testStorage.setItem('rs3-flips', JSON.stringify([{ id: 1057, name: 'Flip', quantity: 1 }]));
+    window.testStorage.setItem('rs3-sales', JSON.stringify([{ saleId: 'sale', date: '2026-12-01T12:00:00Z', id: 561, name: 'Sold item', category: 0, quantity: 1, price: 100, cost: 50 }]));
   });
   let imageRequests = 0;
   await page.route('https://**/*', route => {

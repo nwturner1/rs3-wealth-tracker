@@ -2,25 +2,29 @@ import { backupPickerOptions, backupPortfolios, pickBackupFile, setupBackupAutos
 import { prepareAppUpdate } from './app-updates.js?v=55';
 import { openDialog, closeDialog } from './shared-dialog.js?v=96';
 import { setupOneDriveBackup } from './onedrive-backup.js?v=104';
+import { acquirePortfolioWriter, createPortfolioStore, portfolioDefaults, validatePortfolioData, withPortfolioSnapshot } from './portfolio-storage.js?v=105';
 import {
   INVESTMENTS, MAX_QUOTE_AGE, buildChartEntries, cachedTrades, hasHolding, holdingPriceUpdates, holdingsValue, isInvested, marketQuoteCounts, marketValuation, marketWithFallbacks,
   ownedCategory, portfolioValues, readFlips, readPortfolio, readSales, recentTrades, reportedTrades, saleAmounts, saleValues, salesSummary, trackerGame, tradingCapital
-} from './portfolio.js?v=83';
+} from './portfolio.js?v=105';
 
 const $ = id => document.getElementById(id);
 const addToInvestments = () => ($('holdingDestination')?.value ?? (['owned', 'invested'].includes($('holdingFilter')?.value) ? $('holdingFilter').value : sessionStorage.getItem('rs3-holdings-group') ?? 'invested')) === 'invested';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const game = trackerGame(new URLSearchParams(location.search).get('game') ?? load('rs3-game', 'rs3'));
 const gameKey = (key, id = game.id) => id + '-' + key;
-const portfolioKeys = { holdings: 'holdings', flips: 'flips', balances: 'balances', legacyInvestmentGP: 'legacy-investment-gp', history: 'history', sales: 'sales', prefs: 'prefs' };
-const portfolioDefaults = { holdings: [], flips: [], balances: [], legacyInvestmentGP: 0, history: [], sales: [], prefs: { percent: 1, minimum: 100, ids: [1044, 1057, 1050] } };
-function savedPortfolio(id) {
-  if (localStorage.getItem(gameKey('holdings', id)) === null) return null;
-  return Object.fromEntries(Object.entries(portfolioKeys).map(([field, key]) => [field, load(gameKey(key, id), portfolioDefaults[field])]));
-}
-function storePortfolio(portfolio, id) {
-  for (const [field, key] of Object.entries(portfolioKeys)) save(gameKey(key, id), portfolio[field]);
-}
+const portfolioWriter = await acquirePortfolioWriter();
+window.addEventListener('pagehide', () => { portfolioWriter.release(); });
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+let portfolioStore;
+try { portfolioStore = createPortfolioStore({ canWrite: () => portfolioWriter.writable }); }
+catch (error) { $('status').textContent = 'Saved portfolio could not be loaded: ' + error.message; throw error; }
+let persistenceError = '';
+if (portfolioWriter.writable) { try { portfolioStore.migrate(); } catch (error) { persistenceError = error.message; } }
+const accessNotice = $('portfolioAccessNotice');
+accessNotice.hidden = portfolioWriter.writable;
+if (!navigator.locks) accessNotice.textContent = 'This browser cannot safely coordinate portfolio writes. Use a supported browser over HTTPS.';
+function savedPortfolio(id) { return portfolioStore.read().portfolios[id]; }
 const initialPortfolio = savedPortfolio(game.id);
 let { holdings, flips, balances, legacyInvestmentGP, history, sales, prefs } = initialPortfolio ?? portfolioDefaults;
 let selected = -1, busy = false, market = load(gameKey('market'), null), lastX = null, lastY = null;
@@ -41,14 +45,8 @@ function status(message) {
   line.textContent = message; line.hidden = !message;
 }
 function snapshot() {
-  if (usingExample) return;
-  if (unpricedPositions()) { queueBackup(); return; }
-  if (holdings.length || flips.length || history.length) {
-    const d = new Date(), key = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-    history = history.filter(x => x.date !== key).concat({ date: key, value: total() }).slice(-730);
-    save(gameKey('history'), history);
-  }
-  queueBackup();
+  if (usingExample || !portfolioWriter.writable) return;
+  try { persistPortfolio(); queueBackup(); } catch (error) { status(error.message); }
 }
 function renderMarketSummary() {
   const { quoted, tracked } = marketQuoteCounts(holdings, flips, market);
@@ -65,20 +63,20 @@ function renderMarketSummary() {
   line.hidden = false;
 }
 function syncHoldingPrices(updates) {
-  for (const [index, holding] of holdings.entries()) {
+  return holdings.map((holding, index) => {
     const quote = updates[index];
-    if (!holding.automatic || !quote) continue;
-    const previousUnit = holding.unit;
-    holding.unit = quote.unit; holding.tradeTime = quote.time; holding.method = quote.method;
-    updateEditorPrice(index, previousUnit, holding);
-  }
+    return holding.automatic && quote ? { ...holding, unit: quote.unit, tradeTime: quote.time, method: quote.method } : { ...holding };
+  });
 }
 function applyMarket(m, updates) {
-  save(gameKey('market'), m);
+  const next = syncHoldingPrices(updates);
+  if (usingExample) holdings = next;
+  else persistPortfolio({ holdings: next }, m);
   market = m;
-  syncHoldingPrices(updates);
-  if (!usingExample) save(gameKey('holdings'), holdings);
-  snapshot(); render();
+  try { save(gameKey('market'), m); } catch { /* The quote cache is optional. Portfolio persistence already succeeded. */ }
+  holdings.forEach((holding, index) => updateEditorPrice(index, null, holding));
+  if (!usingExample) queueBackup();
+  render();
 }
 const normalize = s => String(s).toLowerCase().replace(/3rd/g, 'third').replace(/[^a-z0-9]/g, '');
 const tradeTimeFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -110,19 +108,19 @@ async function refresh() {
     renderMarketSummary(); renderHoldingQuoteStatus(); busy = false; document.documentElement.dataset.refreshing = 'false';
   }
 }
-function openPortfolio() {
+function openPortfolio({ persist = true } = {}) {
   const firstOpen = $('app').hidden;
   $('app').hidden = false;
-  if (market) {
+  if (persist && market && portfolioWriter.writable) {
     const quotes = Object.fromEntries(holdings.map(item => [item.id, cachedTrades(item.id, market)]));
     const updates = holdingPriceUpdates(holdings, quotes, Date.now()/1000);
     if (Number.isSafeInteger(total(holdings.map((holding, index) => ({ ...holding, ...updates[index] }))))) {
-      syncHoldingPrices(updates);
-      if (!usingExample) save(gameKey('holdings'), holdings);
+      if (usingExample) holdings = syncHoldingPrices(updates);
+      else { try { persistPortfolio({ holdings: syncHoldingPrices(updates) }); } catch (error) { persistenceError = error.message; } }
     }
   }
-  render(); renderEditor(); renderFlips(); renderTrades(); renderMarketSummary(); snapshot(); renderHistory();
-  status('');
+  render(); renderEditor(); renderFlips(); renderTrades(); renderMarketSummary(); if (persist) snapshot(); renderHistory();
+  status(persistenceError); persistenceError = '';
   if (firstOpen) queueMicrotask(refresh);
 }
 async function itemCatalog() {
@@ -189,16 +187,14 @@ function itemLabel(item) {
 function editedHoldings() {
   return holdings.map(holding => ({ ...holding }));
 }
-function savePortfolioData() {
-  save(gameKey('legacy-investment-gp'), legacyInvestmentGP);
-  save(gameKey('holdings'), holdings); save(gameKey('balances'), balances);
-  save(gameKey('sales'), sales);
-  if (usingExample) {
-    save(gameKey('flips'), flips); save(gameKey('history'), history); save(gameKey('prefs'), prefs);
-    usingExample = false; $('exampleNotice').hidden = true;
-  }
+function persistPortfolio(changes = {}, quotes = market, includeHistory = true) {
+  const proposal = { ...currentPortfolio(), ...changes };
+  const next = portfolioStore.commit({ [game.id]: includeHistory ? withPortfolioSnapshot(proposal, quotes) : proposal }).portfolios[game.id];
+  ({ holdings, flips, balances, legacyInvestmentGP, history, sales, prefs } = next);
+  usingExample = false; $('exampleNotice').hidden = true;
 }
-function savePortfolio() { savePortfolioData(); snapshot(); render(); renderTrades(); renderMarketSummary(); }
+function savePortfolioData() { persistPortfolio({}, market, false); }
+function savePortfolio(changes = {}) { persistPortfolio(changes); queueBackup(); render(); renderTrades(); renderMarketSummary(); }
 function createHolding(item, invested, buyPrice = null) {
   const automatic = item.id !== 995;
   const quote = automatic ? marketValuation(cachedTrades(item.id, market), Date.now()/1000, market?.valuations?.[item.id] ?? { unit: item.unit, time: item.tradeTime, method: item.method }) : null;
@@ -215,8 +211,7 @@ function addItem(item, invested, buyPrice = null, details = {}) {
     if (!Number.isSafeInteger(holding.quantity) || holding.quantity < 0 || !(holding.automatic && holding.unit === null) && (!Number.isSafeInteger(holding.unit) || holding.unit < 0)) throw Error('Use nonnegative whole GP and quantities');
     const next = [holding, ...editedHoldings()];
     if (!Number.isSafeInteger(holding.quantity * holding.unit) || !Number.isSafeInteger(total(next))) throw Error('Total too large');
-    holdings = next;
-    savePortfolio(); renderEditor();
+    savePortfolio({ holdings: next }); renderEditor();
     if ($('holdingFilter')?.value !== 'all') showHoldingGroup(invested ? 'invested' : 'owned');
     searchItems('holdings');
     status(item.name + ' added to ' + (invested ? 'Invested' : 'Owned'));
@@ -232,7 +227,7 @@ function moveHolding(index) {
     } else {
       item.category = item.ownedCategory ?? ownedCategory(item.id, game.id); delete item.ownedCategory;
     }
-    holdings = copy; savePortfolio(); renderEditor(); searchItems('holdings');
+    savePortfolio({ holdings: copy }); renderEditor(); searchItems('holdings');
     status(item.name + ' moved to ' + destination);
   } catch (e) { status(e.message); }
 }
@@ -241,9 +236,9 @@ function removeItem(index) {
     const copy = editedHoldings(), item = copy[index];
     if (!item) throw Error('Holding unavailable');
     copy.splice(index, 1);
-    holdings = copy;
+    savePortfolio({ holdings: copy });
     removedHistory.push({ item, index, isSell: false });
-    savePortfolio(); renderEditor(); searchItems('holdings');
+    renderEditor(); searchItems('holdings');
     $('undoRemove').hidden = false; status(item.name + ' removed');
   } catch (e) { status(e.message); }
 }
@@ -268,10 +263,9 @@ function sellHolding(index, quantity = null, input = null, channel = 'ge') {
     } else if (amount > 0) copy.push({ id: 995, name: 'Coins', category: ownedCategory(995, game.id), quantity: amount, unit: 1, automatic: false });
     if (!Number.isSafeInteger(total(copy))) throw Error('Total too large');
     const sale = { saleId: crypto.randomUUID(), date: new Date().toISOString(), id: holding.id, name: holding.name, category: holding.category, quantity, price, cost: holding.cost ?? null, tax: amounts.tax, channel };
-    holdings = copy;
-    sales.push(sale);
+    savePortfolio({ holdings: copy, sales: [...sales, sale] });
     removedHistory.push({ item: { ...holding, quantity }, index, isSell: true, amount, createdCash, partial, saleId: sale.saleId });
-    savePortfolio(); renderEditor(); searchItems('holdings');
+    renderEditor(); searchItems('holdings');
     $('undoRemove').hidden = false;
     const profit = costAmount === null ? '' : ` · ${gp(Math.abs(amount - costAmount))} GP ${amount >= costAmount ? 'profit' : 'loss'}`;
     status(`${holding.name} sold · ${amount.toLocaleString('en-US')} GP net · ${amounts.tax.toLocaleString('en-US')} GP tax${profit}`);
@@ -283,10 +277,8 @@ function editedFlips() {
 }
 function saveFlips(positions) {
   if (!Number.isSafeInteger(total(holdings, positions))) throw Error('Total too large');
-  flips = positions;
-  if (usingExample) savePortfolioData();
-  save(gameKey('flips'), flips);
-  snapshot(); render(); renderTrades(); renderMarketSummary();
+  persistPortfolio({ flips: positions });
+  queueBackup(); render(); renderTrades(); renderMarketSummary();
 }
 function addFlip(item, quantity = 1) {
   if (flips.some(flip => flip.id === item.id)) return;
@@ -313,7 +305,7 @@ function reorderItems(type, from, to) {
     const items = type === 'flip' ? editedFlips() : editedHoldings();
     items.splice(to, 0, items.splice(from, 1)[0]);
     if (type === 'flip') { saveFlips(items); renderFlips(); }
-    else { holdings = items; savePortfolio(); renderEditor(); }
+    else { savePortfolio({ holdings: items }); renderEditor(); }
     status('Item order saved locally');
     return true;
   } catch (error) { status(error.message); return false; }
@@ -757,7 +749,7 @@ function editPosition(type, index, draft = null) {
       next[index] = { ...next[index], quantity: count, unit: price, automatic: !!automatic?.checked, cost: basis };
       if (quoted) { next[index].tradeTime = quoted.tradeTime; next[index].method = quoted.method; }
       if (!Number.isSafeInteger(count * price) || !Number.isSafeInteger(total(next))) throw Error('Total too large');
-      holdings = next; savePortfolio(); renderEditor();
+      savePortfolio({ holdings: next }); renderEditor();
     }
     if (!adding) status(item.name + ' saved locally');
   } });
@@ -853,7 +845,7 @@ function renderSales() {
       if (!confirm(`Delete this sale of ${sale.name} from sales history? This cannot be undone. Holdings and Coins will stay unchanged.`)) return;
       try {
         const remaining = sales.filter(entry => entry.saleId !== sale.saleId);
-        save(gameKey('sales'), remaining); sales = remaining;
+        persistPortfolio({ sales: remaining }, market, false);
         queueBackup(); renderSales(); status('Sale deleted from history');
       } catch (error) { status('Could not delete sale: ' + error.message); }
     };
@@ -953,20 +945,21 @@ const serializeBackup = () => {
 };
 const isBackupEditing = () => !!document.querySelector('.app-dialog[open],.holding.reorder-pressed,.holding.dragging') ||
   !!document.activeElement?.matches('input,textarea,[contenteditable="true"]');
-const queueFileBackup = isPublishedTracker || previewFile
+const queueFileBackup = portfolioWriter.writable && (isPublishedTracker || previewFile)
   ? setupBackupAutosave({
     serialize: serializeBackup, restore: restoreBackup, previewFile, canAutoRestore: () => !isBackupEditing()
   })
   : () => { };
-const oneDriveBackup = setupOneDriveBackup({
+const oneDriveBackup = portfolioWriter.writable ? setupOneDriveBackup({
   serialize: serializeBackup,
   validate(text) {
     for (const [id, portfolio] of Object.entries(backupPortfolios(JSON.parse(text)))) validatePortfolio(portfolio, id);
   },
   restore: restoreBackup,
   isEditing: isBackupEditing
-});
-const queueBackup = () => { queueFileBackup(); oneDriveBackup.queue(); };
+}) : { queue() {}, async start() {} };
+if (!portfolioWriter.writable) $('oneDriveConnect').disabled = true;
+const queueBackup = () => { if (portfolioWriter.writable) { queueFileBackup(); oneDriveBackup.queue(); } };
 function downloadBackup(file) {
   const url = URL.createObjectURL(file), link = document.createElement('a');
   link.href = url; link.download = file.name; link.click();
@@ -1042,32 +1035,28 @@ if (isPublishedTracker) {
   } else $('localBackupNotice').textContent = 'This browser can restore a JSON backup. Test saving requires browser storage.';
 }
 function validatePortfolio(x, id) {
-  const restored = readPortfolio(x.holdings, x.balances ?? [], x.legacyInvestmentGP ?? 0, id);
-  const restoredFlips = readFlips(x.flips ?? []);
-  const quotes = id === game.id ? market : load(gameKey('market', id), null);
-  if (!Number.isSafeInteger(holdingsValue(restored.holdings) + tradingCapital(restoredFlips, quotes))) throw Error('Total too large');
-  const restoredHistory = Array.isArray(x.history) ? x.history.filter(v => v && /^\d{4}-\d{2}-\d{2}$/.test(v.date) && Number.isSafeInteger(v.value) && v.value >= 0).slice(-730) : [];
-  return { ...restored, flips: restoredFlips, history: restoredHistory, sales: readSales(x.sales ?? []), prefs: x.prefs ?? load(gameKey('prefs', id), portfolioDefaults.prefs) };
+  return validatePortfolioData(x, id, id === game.id ? market : load(gameKey('market', id), null));
 }
 function replacePortfolio(portfolio) {
   ({ holdings, flips, balances, legacyInvestmentGP, history, sales = [], prefs } = portfolio);
   removedHistory = []; removedFlip = null; $('undoRemove').hidden = true;
 }
-function saveReplacement(message) {
-  storePortfolio(currentPortfolio(), game.id); usingExample = false; $('exampleNotice').hidden = true;
-  openPortfolio(); searchItems('holdings'); searchItems('flipping'); status(message);
+function saveReplacement(message, proposal = currentPortfolio()) {
+  const next = portfolioStore.commit({ [game.id]: proposal }).portfolios[game.id];
+  replacePortfolio(next); usingExample = false; $('exampleNotice').hidden = true;
+  openPortfolio({ persist: false }); queueBackup(); searchItems('holdings'); searchItems('flipping'); status(message);
 }
 function restoreBackup(text) {
-  const portfolios = Object.entries(backupPortfolios(JSON.parse(text))).map(([id, data]) => [id, validatePortfolio(data, id)]);
-  const active = portfolios.find(([id]) => id === game.id);
-  for (const [id, data] of portfolios) { if (id !== game.id) storePortfolio(data, id); }
-  if (active) {
-    replacePortfolio(active[1]);
-    saveReplacement('Portfolio imported · saved locally');
+  const portfolios = Object.fromEntries(Object.entries(backupPortfolios(JSON.parse(text))).map(([id, data]) => [id, validatePortfolio(data, id)]));
+  const committed = portfolioStore.commit(portfolios);
+  if (portfolios[game.id]) {
+    replacePortfolio(committed.portfolios[game.id]); usingExample = false; $('exampleNotice').hidden = true;
+    openPortfolio({ persist: false });
+    searchItems('holdings'); searchItems('flipping'); status('Portfolio imported · saved locally');
   } else {
-    status(trackerGame(portfolios[0][0]).name + ' portfolio restored · switch games to view it');
-    queueBackup();
+    status(trackerGame(Object.keys(portfolios)[0]).name + ' portfolio restored · switch games to view it');
   }
+  queueBackup();
   return serializeBackup();
 }
 async function loadExample() {
@@ -1116,8 +1105,8 @@ if (typeof window.showOpenFilePicker === 'function') {
 $('clearPortfolio').onclick = () => {
   if ($('clearPortfolio').disabled) return;
   if (!usingExample && !confirm('Clear all holdings, active flips, balances, sales, and wealth history?')) return;
-  replacePortfolio(validatePortfolio({ holdings: [] }, game.id));
-  saveReplacement('Portfolio cleared · add items under Long-term Holdings or Active Flips');
+  try { saveReplacement('Portfolio cleared · add items under Long-term Holdings or Active Flips', validatePortfolio({ holdings: [] }, game.id)); }
+  catch (error) { status(error.message); }
 };
 $('undoFlipRemove').onclick = () => {
   if (!removedFlip) return;
@@ -1147,10 +1136,9 @@ $('undoRemove').onclick = () => {
       existing.quantity += holding.quantity;
     } else copy.splice(removed.index, 0, { ...holding });
     if (!Number.isSafeInteger(total(copy))) throw Error('Total too large');
-    if (removed.isSell) sales = sales.filter(sale => sale.saleId !== removed.saleId);
-    holdings = copy;
+    savePortfolio({ holdings: copy, sales: removed.isSell ? sales.filter(sale => sale.saleId !== removed.saleId) : sales });
     removedHistory.pop();
-    savePortfolio(); renderEditor(); searchItems('holdings');
+    renderEditor(); searchItems('holdings');
     $('undoRemove').hidden = removedHistory.length === 0;
     status(removed.isSell ? 'Sale undone; item restored and sale amount deducted' : 'Item restored');
   } catch (e) { status(e.message); }
@@ -1292,11 +1280,8 @@ $('pie').addEventListener('click', e => { if (!e.target.classList.contains('slic
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(e => status('Offline setup failed: ' + e.message));
 if (usingExample) loadExample();
 else {
-  sales = readSales(sales);
-  const restored = readPortfolio(holdings, balances, legacyInvestmentGP, game.id);
-  holdings = restored.holdings; balances = restored.balances; legacyInvestmentGP = restored.legacyInvestmentGP;
   if (!Number.isSafeInteger(total())) market = null;
-  savePortfolioData(); openPortfolio();
+  openPortfolio();
 }
 setInterval(() => { if (!$('app').hidden) refresh() }, 300000);
 oneDriveBackup.start();

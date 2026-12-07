@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import * as portfolio from '../portfolio.js';
+import { createPortfolioStore, PORTFOLIO_KEY, validatePortfolioData, withPortfolioSnapshot } from '../portfolio-storage.js';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const section = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
@@ -22,7 +23,7 @@ function setup(items = [hat()], answers = ['120']) {
     load: (key, fallback) => storage.has(key) ? JSON.parse(storage.get(key)) : fallback,
     localStorage: { getItem: key => storage.get(key) ?? null },
     status: message => messages.push(message), prompt: message => { prompts.push(message); return answers.shift() ?? null; },
-    snapshot() {}, render() {}, renderTrades() {}, renderMarketSummary() {}, searchItems() {}, showHoldingGroup() {},
+    snapshot() {}, queueBackup() {}, render() {}, renderTrades() {}, renderMarketSummary() {}, searchItems() {}, showHoldingGroup() {},
     document: { querySelector: selector => inputs.get(selector) },
     renderEditor() {
       inputs.clear();
@@ -34,6 +35,15 @@ function setup(items = [hat()], answers = ['120']) {
       });
     }
   };
+  context.currentPortfolio = () => Object.fromEntries(['holdings','flips','balances','legacyInvestmentGP','history','sales','prefs'].map(key => [key, context[key]]));
+  const initial = JSON.stringify({ version: 1, revision: 0, portfolios: { rs3: context.currentPortfolio(), osrs: null } });
+  context.localStorage.getItem = key => storage.get(key) ?? (key === PORTFOLIO_KEY ? initial : null);
+  context.portfolioStore = createPortfolioStore({ storage: {
+    getItem: context.localStorage.getItem, setItem: (key, text) => context.save(key, JSON.parse(text)),
+  } });
+  Object.assign(context, context.portfolioStore.read().portfolios.rs3);
+  context.withPortfolioSnapshot = withPortfolioSnapshot;
+  context.validatePortfolioData = validatePortfolioData;
   runInNewContext(section('function editedHoldings()', 'function editedFlips()'), context);
   runInNewContext(section("$('undoRemove').onclick =", 'const tabs ='), context);
   runInNewContext(section('function replacePortfolio(', 'function saveReplacement('), context);
@@ -53,7 +63,37 @@ test('adding a holding works with optional cost, including zero', () => {
   assert.equal(c.holdings[0].cost, 0);
   c.addItem({ id: 1050, name: 'Santa' }, false);
   assert.equal(c.holdings.length, 2);
-  assert.equal(JSON.parse(storage.get('rs3-holdings')).length, 2);
+  assert.equal(JSON.parse(storage.get(PORTFOLIO_KEY)).portfolios.rs3.holdings.length, 2);
+});
+
+test('storage failure preserves a sale proposal, undo stack and backup queue, and undo can retry', () => {
+  const { context: c, storage, undo } = setup([hat(), coins(50)], ['120', '120']);
+  const write = c.save; let queued = 0; c.queueBackup = () => { queued++; };
+  const before = JSON.stringify(c.currentPortfolio());
+  c.save = () => { throw Error('Storage full'); };
+  assert.equal(c.sellHolding(0), false);
+  assert.equal(JSON.stringify(c.currentPortfolio()), before);
+  assert.equal(c.removedHistory.length, 0); assert.equal(storage.size, 0); assert.equal(queued, 0);
+  c.save = write; assert.equal(c.sellHolding(0), true);
+  const sold = JSON.stringify(c.currentPortfolio()), undoState = JSON.stringify(c.removedHistory);
+  const raw = storage.get(PORTFOLIO_KEY); queued = 0;
+  c.save = () => { throw Error('Storage full'); }; undo();
+  assert.equal(JSON.stringify(c.currentPortfolio()), sold);
+  assert.equal(JSON.stringify(c.removedHistory), undoState);
+  assert.equal(storage.get(PORTFOLIO_KEY), raw); assert.equal(queued, 0);
+  c.save = write; undo();
+  assert.equal(c.holdings.find(item => item.id === 1044).quantity, 3);
+  assert.equal(c.holdings.find(item => item.id === 995).quantity, 50);
+  assert.equal(c.removedHistory.length, 0);
+});
+
+test('failed add and remove operations leave holdings and undo untouched', () => {
+  const { context: c, storage } = setup(); const before = JSON.stringify(c.holdings);
+  c.save = () => { throw Error('Storage full'); };
+  c.addItem({ id: 1050, name: 'Santa' }, false);
+  c.removeItem(0);
+  assert.equal(JSON.stringify(c.holdings), before);
+  assert.equal(c.removedHistory.length, 0); assert.equal(storage.size, 0);
 });
 
 test('selling a full saved stack credits existing cash immediately and persists both', () => {
@@ -63,7 +103,7 @@ test('selling a full saved stack credits existing cash immediately and persists 
   assert.equal(c.holdings.length, 1);
   assert.equal(c.holdings[0].quantity, 522);
   assert.equal(portfolio.portfolioValues(c.holdings, 0).cash, 522);
-  assert.equal(JSON.parse(storage.get('rs3-holdings'))[0].quantity, 522);
+  assert.equal(JSON.parse(storage.get(PORTFOLIO_KEY)).portfolios.rs3.holdings[0].quantity, 522);
   assert.equal(elements.undoRemove.hidden, false);
   assert.equal(c.sales[0].cost, 80);
   assert.match(messages.at(-1), /152 GP profit/);
@@ -259,11 +299,11 @@ test('sales capture immutable cost and proceeds, persist, and undo only the matc
   assert.equal(c.sales.length, 2);
   assert.equal(c.sales[0].cost, 80);
   assert.equal(c.sales[1].cost, 100);
-  assert.equal(JSON.parse(storage.get('rs3-sales')).length, 2);
+  assert.equal(JSON.parse(storage.get(PORTFOLIO_KEY)).portfolios.rs3.sales.length, 2);
   undo();
   assert.equal(c.sales.length, 1);
   assert.equal(c.sales[0].saleId, first.saleId);
-  assert.equal(JSON.parse(storage.get('rs3-sales')).length, 1);
+  assert.equal(JSON.parse(storage.get(PORTFOLIO_KEY)).portfolios.rs3.sales.length, 1);
   undo();
   assert.equal(c.sales.length, 0);
 });
@@ -309,7 +349,8 @@ test('sales validator preserves valid records and rejects malformed or duplicate
 
 test('sales survive backups and per-game reload; older portfolios restore an empty history', () => {
   const { context: c } = setup();
-  runInNewContext(section('const portfolioKeys =', 'const initialPortfolio ='), c);
+  c.savedPortfolio = id => c.portfolioStore.read().portfolios[id];
+  c.storePortfolio = (data, id) => c.portfolioStore.commit({ [id]: data });
   runInNewContext(section('function validatePortfolio(', 'function replacePortfolio('), c);
   runInNewContext(section('const currentPortfolio =', 'const isPublishedTracker =') + '\nglobalThis.exportCurrent = currentPortfolio;', c);
   c.sellHolding(0);
@@ -387,14 +428,14 @@ test('deleting a sale requires confirmation and persists only the selected histo
   deleteButton().onclick();
   assert.equal(c.sales.length, 1);
   assert.equal(c.sales[0].saleId, first.saleId);
-  assert.equal(JSON.parse(storage.get('rs3-sales'))[0].saleId, first.saleId);
+  assert.equal(JSON.parse(storage.get(PORTFOLIO_KEY)).portfolios.rs3.sales[0].saleId, first.saleId);
   assert.equal(JSON.stringify(c.holdings), holdings);
   assert.equal(elements.salesRows.children.length, 1);
   assert.equal(portfolio.salesSummary(c.sales).profit, 80);
   deleteButton().onclick();
   assert.equal(c.sales.length, 0);
   assert.equal(elements.salesEmpty.hidden, false);
-  assert.equal(storage.get('rs3-sales'), '[]');
+  assert.deepEqual(JSON.parse(storage.get(PORTFOLIO_KEY)).portfolios.rs3.sales, []);
 });
 
 test('date filters include both local day boundaries and update only displayed totals', () => {
@@ -487,7 +528,7 @@ test('deleting a filtered sale preserves hidden sales and updates filtered total
   c.confirm = () => true;
   deleteButton().onclick();
   assert.deepEqual(Array.from(c.sales, sale => sale.saleId), ['before', 'start', 'after']);
-  assert.deepEqual(JSON.parse(storage.get('rs3-sales')).map(sale => sale.saleId), ['before', 'start', 'after']);
+  assert.deepEqual(JSON.parse(storage.get(PORTFOLIO_KEY)).portfolios.rs3.sales.map(sale => sale.saleId), ['before', 'start', 'after']);
   assert.equal(elements.salesRows.children.length, 1);
   assert.match(elementText(elements.salesRows), /Start/);
   assert.match(elementText(elements.salesSummary), /\+40 GP/);

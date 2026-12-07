@@ -1,7 +1,17 @@
 import { test as base, expect } from '@playwright/test';
 import { startServer } from './server.mjs';
+import { installPortfolioFixture } from './portfolio-fixture.js';
 
 export const test = base.extend({
+  portfolioFixture: [async ({ page }, use) => {
+    const add = page.addInitScript.bind(page);
+    // Each fixture init installs access before its own seed callback. Ordering
+    // between multiple Playwright init scripts is deliberately unspecified.
+    page.addInitScript = (script, arg) => typeof script === 'function'
+      ? add({ content: `(${installPortfolioFixture})();(${script})(${JSON.stringify(arg)});` }) : add(script, arg);
+    await add(installPortfolioFixture);
+    await use();
+  }, { auto: true }],
   previewURL: [async ({}, use) => {
     const server = await startServer();
     try {

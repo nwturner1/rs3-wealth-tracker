@@ -10,6 +10,8 @@ To regenerate the manifest's example-portfolio images, run `node browser-tests/c
 
 Responsive workflow tests cover search → details → final add, cancel/validation, keyboard focus and reorder, pricing refresh during a draft, sale/undo, game separation, and small viewports. Offline editor checks run with real service workers in Chromium. File autosave checks are Chromium-only.
 
+Atomic persistence checks cover failed edits and undo recovery, both-game backup restoration in one write, and competing windows with lock handoff after reload. Unit tests also cover migration, malformed records, validation and storage failures. Existing legacy-shaped test seeds and assertions use a test-only adapter for the consolidated record. Initial seeds still exercise migration through the real localStorage API.
+
 OneDrive workflow tests mock MSAL and Graph responses, including missing download URLs resolved by file ID. Device-switch checks cover automatic restoration on reload and foreground, empty-device adoption, late example loading, and draft deferral. Linked file-autosave checks also cover external changes on return and reload. A separate smoke test initializes the actual bundled MSAL SDK. These checks do not exercise a real Microsoft account or prove service-side conditional writes. See the [live OneDrive test checklist](../docs/onedrive.md#manual-live-testing) for those checks.
 
 The delayed-file test advances the date on desktop startup, checks that a new snapshot causes no file write, then delivers a mobile backup after startup and verifies automatic restoration without a second focus event. Tests use browser-storage file handles, so native Windows/OneDrive file handling and installed-app crashes still require separate testing.

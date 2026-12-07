@@ -4,10 +4,10 @@ const sale = { saleId: 'browser-sale', date: '2026-12-05T15:00:00.000Z', id: 104
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(({ sale }) => {
-    if (localStorage.getItem('rs3-holdings') === null) {
-      localStorage.setItem('rs3-holdings', '[]');
-      localStorage.setItem('rs3-sales', JSON.stringify([sale]));
-      localStorage.setItem('rs3-item-catalog', JSON.stringify({ at: Date.now(), items: [{ id: 995, name: 'Coins' }] }));
+    if (window.testStorage.getItem('rs3-holdings') === null) {
+      window.testStorage.setItem('rs3-holdings', '[]');
+      window.testStorage.setItem('rs3-sales', JSON.stringify([sale]));
+      window.testStorage.setItem('rs3-item-catalog', JSON.stringify({ at: Date.now(), items: [{ id: 995, name: 'Coins' }] }));
     }
   }, { sale });
   await page.route('https://**/*', route => route.abort());
@@ -25,13 +25,13 @@ async function simulateAutosavePermissions(page) {
     window.fileAccessRequests = 0;
     FileSystemFileHandle.prototype.queryPermission = function (options) {
       return this.name === 'rs3-preview-backup.json'
-        ? Promise.resolve(localStorage.getItem('test-file-access') ?? 'granted') : query.call(this, options);
+        ? Promise.resolve(window.testStorage.getItem('test-file-access') ?? 'granted') : query.call(this, options);
     };
     FileSystemFileHandle.prototype.requestPermission = function (options) {
       if (this.name !== 'rs3-preview-backup.json') return request.call(this, options);
       window.fileAccessRequests++;
       const result = window.fileAccessResult ?? 'granted';
-      localStorage.setItem('test-file-access', result);
+      window.testStorage.setItem('test-file-access', result);
       return Promise.resolve(result);
     };
     FileSystemFileHandle.prototype.createWritable = function (options) {
@@ -52,7 +52,7 @@ test(`lost autosave access at ${loss} prompts on the current page and resumes fr
   await navigation(page).getByRole('button', { name: 'History', exact: true }).click();
   await page.getByRole('button', { name: 'Actions for Test hat', exact: true }).click();
   await page.evaluate(loss => {
-    if (loss === 'permission check') localStorage.setItem('test-file-access', 'prompt');
+    if (loss === 'permission check') window.testStorage.setItem('test-file-access', 'prompt');
     else window.failBackupWrite = true;
   }, loss);
   page.once('dialog', dialog => dialog.accept());
@@ -84,12 +84,12 @@ test('returning to the app detects expired access without opening a permission p
   await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
   await navigation(page).getByRole('button', { name: 'Dashboard', exact: true }).click();
   await page.evaluate(() => {
-    localStorage.setItem('test-file-access', 'prompt');
+    window.testStorage.setItem('test-file-access', 'prompt');
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await expect(page.locator('#autosaveAccessNotice')).toBeVisible();
   await page.evaluate(() => {
-    localStorage.setItem('test-file-access', 'granted');
+    window.testStorage.setItem('test-file-access', 'granted');
     window.dispatchEvent(new Event('focus'));
   });
   await expect(page.locator('#autosaveAccessNotice')).toBeHidden();
@@ -103,7 +103,7 @@ test('startup permission notice stays available after denial and disappears when
   await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Enable test autosave', exact: true }).click();
   await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
-  await page.evaluate(() => localStorage.setItem('test-file-access', 'prompt'));
+  await page.evaluate(() => window.testStorage.setItem('test-file-access', 'prompt'));
   await navigation(page).getByRole('button', { name: 'Dashboard', exact: true }).click();
   await page.reload();
   const notice = page.locator('#autosaveAccessNotice');
@@ -194,7 +194,7 @@ test('a backup imported from Settings updates the portfolio and sales history', 
   await expect(page.locator('#settings')).toBeVisible();
   await nav.getByRole('button', { name: 'History', exact: true }).click();
   await expect(page.locator('#salesRows')).toContainText('Restored hat');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings'))[0].quantity)).toBe(321);
+  expect(await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings'))[0].quantity)).toBe(321);
 });
 
 test('the retired Alerts selection opens Settings', async ({ page }) => {
@@ -243,7 +243,7 @@ test('file autosave automatically adopts a valid external change on return and r
     backup.portfolios.rs3.holdings = [{ id: 995, name: 'Coins', category: 3, quantity, unit: 1, automatic: false }];
     const writer = await handle.createWritable(); await writer.write(JSON.stringify(backup)); await writer.close();
   }, quantity);
-  const quantity = () => page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings'))[0]?.quantity);
+  const quantity = () => page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings'))[0]?.quantity);
   await change(70); await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect.poll(quantity).toBe(70);
   await expect(page.locator('#autoBackupStatus')).not.toContainText(/paused|could not/i);
@@ -254,9 +254,9 @@ test('file autosave automatically adopts a valid external change on return and r
 test('desktop startup does not upload a snapshot-only change before a delayed OneDrive download arrives', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'File handles require Chromium.');
   await page.addInitScript(() => {
-    if (!localStorage.getItem('test-file-sync-seeded')) {
-      localStorage.setItem('rs3-holdings', JSON.stringify([{ id: 995, name: 'Coins', category: 3, quantity: 10, unit: 1, automatic: false }]));
-      localStorage.setItem('test-file-sync-seeded', 'yes');
+    if (!window.testStorage.getItem('test-file-sync-seeded')) {
+      window.testStorage.setItem('rs3-holdings', JSON.stringify([{ id: 995, name: 'Coins', category: 3, quantity: 10, unit: 1, automatic: false }]));
+      window.testStorage.setItem('test-file-sync-seeded', 'yes');
     }
     window.backupWriteCount = 0;
     const write = FileSystemFileHandle.prototype.createWritable;
@@ -292,7 +292,7 @@ test('desktop startup does not upload a snapshot-only change before a delayed On
     window.deliveringOneDriveFile = false;
   }, JSON.stringify(mobile));
   // No second focus event: the desktop sync client finishes after app startup.
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings'))[0].quantity), { timeout: 12000 }).toBe(70);
+  await expect.poll(() => page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings'))[0].quantity), { timeout: 12000 }).toBe(70);
   expect(await page.evaluate(() => window.backupWriteCount)).toBe(0);
 });
 
@@ -313,7 +313,7 @@ test('Clear all items stays disabled until linked autosave is turned off', async
   const backup = await readBackup();
   page.on('dialog', dialog => dialog.accept());
   await clear.evaluate(button => button.onclick());
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-sales')))).toHaveLength(1);
+  expect(await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-sales')))).toHaveLength(1);
   expect(await readBackup()).toBe(backup);
   await page.reload();
   await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
@@ -323,7 +323,7 @@ test('Clear all items stays disabled until linked autosave is turned off', async
   await expect(clear).toBeEnabled();
   await expect(page.locator('#clearPortfolioHelp')).toBeHidden();
   await clear.click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-sales')))).toEqual([]);
+  expect(await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-sales')))).toEqual([]);
   expect(await readBackup()).toBe(backup);
 });
 

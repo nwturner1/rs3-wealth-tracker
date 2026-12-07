@@ -157,7 +157,7 @@ export function readPortfolio(items,oldBalances=[],savedInvestmentGP=0,game='rs3
     if(!Number.isSafeInteger(id)||id<=0)throw Error('Each tracked item needs a RuneScape item ID');
     if((cash||id===995)&&unknown)throw Error('Invalid Coins price');
     const item={name:cash?'Coins':v.name,id,category:category===TRADING_CAPITAL?ownedCategory(id,game):category,unit:cash?1:(id!==995&&v.automatic&&v.unit===0?null:v.unit),quantity:cash?v.unit*v.quantity:v.quantity,automatic:id!==995&&!!v.automatic};
-    if(v.cost!=null){if(!Number.isSafeInteger(v.cost)||v.cost<0)throw Error('Invalid cost basis');item.cost=v.cost;}
+    if(v.cost!=null){if(!Number.isSafeInteger(v.cost)||v.cost<0)throw Error('Invalid cost basis');item.cost=v.cost;}else if(v.cost===null)item.cost=null;
     if(isInvested(item)&&Number.isInteger(v.ownedCategory)&&v.ownedCategory>=0&&v.ownedCategory<=OTHER_HOLDINGS&&v.ownedCategory!==INVESTMENTS&&v.ownedCategory!==TRADING_CAPITAL)item.ownedCategory=v.ownedCategory;
     if(Number.isFinite(v.tradeTime)){item.tradeTime=v.tradeTime;item.method=typeof v.method==='string'?v.method:'';}
     if(id===995){item.name='Coins';item.quantity=item.unit*item.quantity;item.unit=1;const existing=result.find(h=>h.id===995&&isInvested(h)===isInvested(item));if(existing){existing.quantity+=item.quantity;continue;}}

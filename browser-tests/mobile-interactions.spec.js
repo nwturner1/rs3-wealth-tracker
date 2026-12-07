@@ -18,9 +18,9 @@ async function pull(target) {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(items => {
-    if (localStorage.getItem('rs3-holdings')) return;
-    localStorage.setItem('rs3-holdings', JSON.stringify(items));
-    localStorage.setItem('rs3-flips', JSON.stringify(items.map(({ id, name }) => ({ id, name, quantity: 1 }))));
+    if (window.testStorage.getItem('rs3-holdings')) return;
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
+    window.testStorage.setItem('rs3-flips', JSON.stringify(items.map(({ id, name }) => ({ id, name, quantity: 1 }))));
   }, items);
   await page.route('https://**/*', route => {
     if (route.request().url().includes('/latest')) return route.fulfill({ json: { data: {} } });
@@ -97,7 +97,7 @@ for (const [view, list, key] of [['Long-term Holdings', '#holdingsList', 'rs3-ho
       await page.mouse.move(x, y); await page.mouse.down();
       await page.mouse.move(x, endY, { steps: 8 }); await page.mouse.up();
     }
-    expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).map(item => item.id), key)).toEqual([1050, 1057, 1044]);
+    expect(await page.evaluate(key => JSON.parse(window.testStorage.getItem(key)).map(item => item.id), key)).toEqual([1050, 1057, 1044]);
     if (browserName === 'chromium') {
       await expect.poll(() => page.evaluate(async key => {
         const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');

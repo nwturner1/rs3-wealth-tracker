@@ -6,10 +6,10 @@ for (const colorScheme of ['light', 'dark']) {
   test(`mobile status-bar surface stays solid and preserves controls in ${colorScheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
     await page.addInitScript(() => {
-      localStorage.setItem('rs3-holdings', JSON.stringify(Array.from({ length: 20 }, (_, i) => ({
+      window.testStorage.setItem('rs3-holdings', JSON.stringify(Array.from({ length: 20 }, (_, i) => ({
         id: 3000 + i, name: 'Test item ' + i, category: 0, quantity: 1, unit: 100, automatic: false
       }))));
-      localStorage.setItem('rs3-flips', '[]');
+      window.testStorage.setItem('rs3-flips', '[]');
     });
     await page.route('https://**/*', route => route.abort());
     await page.goto('/');

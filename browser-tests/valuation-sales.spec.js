@@ -2,13 +2,13 @@ import { test, expect, openHoldings, editItem, itemAction } from './fixtures.js'
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    if (localStorage.getItem('rs3-holdings')) return;
-    localStorage.setItem('rs3-holdings', JSON.stringify([
+    if (window.testStorage.getItem('rs3-holdings')) return;
+    window.testStorage.setItem('rs3-holdings', JSON.stringify([
       { id: 1044, name: 'Automatic hat', category: 4, quantity: 2, unit: 50, cost: 80, automatic: true },
       { id: 1050, name: 'Manual hat', category: 0, quantity: 1, unit: 75, cost: null, automatic: false },
       { id: 1057, name: 'Unknown hat', category: 0, quantity: 1, unit: null, cost: null, automatic: true }
     ]));
-    localStorage.setItem('rs3-flips', '[]');
+    window.testStorage.setItem('rs3-flips', '[]');
   });
   await page.route('https://**/*', route => {
     if (route.request().url().includes('/latest')) {
@@ -21,13 +21,13 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
 });
 
-const holdings = page => page.evaluate(() => JSON.parse(localStorage.getItem('rs3-holdings')));
+const holdings = page => page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings')));
 
 test('cached repricing cannot persist an unsafe aggregate total', async ({ page }) => {
   await page.evaluate(() => {
-    localStorage.setItem('rs3-holdings', JSON.stringify([1044, 1050].map(id => ({ id, name: 'Hat ' + id, category: 0, quantity: 1, unit: 1, automatic: true }))));
+    window.testStorage.setItem('rs3-holdings', JSON.stringify([1044, 1050].map(id => ({ id, name: 'Hat ' + id, category: 0, quantity: 1, unit: 1, automatic: true }))));
     const time = Math.floor(Date.now()/1000);
-    localStorage.setItem('rs3-market', JSON.stringify({ at: Date.now(), itemTrades: {
+    window.testStorage.setItem('rs3-market', JSON.stringify({ at: Date.now(), itemTrades: {
       1044: [{ unit: 5_000_000_000_000_001, time, side: 'Instant buy' }],
       1050: [{ unit: 5_000_000_000_000_000, time, side: 'Instant buy' }]
     } }));
@@ -72,7 +72,7 @@ test('sale preview applies per-item GE tax and direct trades credit gross procee
   await expect(dialog.locator('[data-sale-net]')).toHaveText('198 GP');
   await dialog.getByRole('button', { name: 'Record sale', exact: true }).click();
   expect((await holdings(page)).find(item => item.id === 995).quantity).toBe(198);
-  const sales = await page.evaluate(() => JSON.parse(localStorage.getItem('rs3-sales')));
+  const sales = await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-sales')));
   expect(sales[0]).toMatchObject({ tax: 0, channel: 'direct', price: 99, quantity: 2 });
   await page.reload();
   expect((await holdings(page)).find(item => item.id === 995).quantity).toBe(198);

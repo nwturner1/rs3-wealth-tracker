@@ -23,6 +23,10 @@ Automatic prices use the latest buy/sell midpoint, falling back to a single quot
 
 Your portfolio is saved in your browser. Use **Settings** to save or restore a backup before clearing browser data or moving to another device. One backup can hold both game portfolios.
 
+Both game portfolios are stored together in one versioned browser-storage record. Changes are validated and saved before the displayed portfolio or undo history changes. A failed save keeps the previous data intact. Existing per-game storage migrates automatically, with the old records retained for recovery and no longer updated. Restoring a backup containing both games saves them together.
+
+Only one tracker window can edit data at a time. Other windows show a read-only notice and cannot autosave over the editing window. Close the editing window and reload another window to edit there. This protection uses Web Locks in supported browsers over HTTPS (or localhost), including offline use. If the API is unavailable, the tracker stays read-only. Reloading and switching games release the previous window's lock.
+
 **Direct OneDrive autosave is the recommended default on desktop and mobile.** Choose **Settings → Backup → OneDrive autosave → Connect OneDrive** and sign in with a personal Microsoft account. It checks the cloud directly for safer switching between devices, without waiting for a desktop sync client. Connecting is optional and requires your consent. Edits save on this device first, and pending backups survive offline use. Keep or reopen the app online to finish uploads. A closed or suspended mobile app cannot upload in the background. Settings shows pending changes, errors and the last successful backup, with reconnect and retry controls when needed.
 
 **Local file autosave remains an alternative if you prefer not to connect OneDrive.** Where supported, use **Settings → Backup → Local file autosave → Enable autosave** and choose a file. No Microsoft sign-in through the app is needed. Existing file-autosave setups stay enabled until you turn them off.

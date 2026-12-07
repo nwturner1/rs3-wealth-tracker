@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.js';
 
 test('the actual bundled MSAL SDK initializes in the supported browser engines', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('rs3-holdings', '[]'));
+  await page.addInitScript(() => window.testStorage.setItem('rs3-holdings', '[]'));
   await page.route('https://**/*', route => route.abort());
   await page.goto('/');
   const result = await page.evaluate(async () => {
