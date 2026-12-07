@@ -5,6 +5,10 @@ const nav = page => page.getByRole('navigation', { name: 'Views' });
 const state = page => page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-cloud-backup-onedrive')));
 const coins = page => page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings'))?.[0]?.quantity);
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('the Graph fixture exposes its configured retry delay to browser clients', async ({ page, previewURL }) => {
   const cloud = await openOneDrive(page, previewURL);
   cloud.failWrites = 1; cloud.retrySeconds = 5;
