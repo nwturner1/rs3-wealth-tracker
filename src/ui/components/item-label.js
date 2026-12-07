@@ -1,3 +1,5 @@
+import { itemImageSource } from './item-images.js';
+
 export function createItemLabel({ game, document = globalThis.document }) {
   function itemLabel(item) {
     const tradeable = item.id !== 995;
@@ -22,13 +24,7 @@ export function createItemLabel({ game, document = globalThis.document }) {
     image.referrerPolicy = 'no-referrer';
     image.onload = () => icon.classList.add('loaded');
     image.onerror = () => image.remove();
-    image.src =
-      item.id === 995
-        ? './coins-10000.png'
-        : 'https://secure.runescape.com/m=itemdb_' +
-          game.iconMarket +
-          '/obj_sprite.gif?id=' +
-          item.id;
+    image.src = itemImageSource(item.id, game);
     name.textContent = item.name;
     icon.append(image);
     label.append(icon, name);

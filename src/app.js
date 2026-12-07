@@ -1,3 +1,4 @@
+import { createItemImagePreloader } from './ui/components/item-images.js';
 import { createMarketData } from './application/market-data.js';
 import { createItemSearch } from './ui/components/item-search.js';
 import { createPortfolioPersistence } from './application/portfolio-persistence.js';
@@ -486,11 +487,32 @@ const {
   load,
   gameKey,
 });
-async function loadExample() {
-  try {
+const preloadItemImages = createItemImagePreloader();
+let examplePortfoliosRequest;
+function examplePortfolios() {
+  return (examplePortfoliosRequest ??= (async () => {
     const response = await fetch('./example-portfolio.json');
     if (!response.ok) throw Error('Example portfolio unavailable');
-    const example = backupPortfolios(await response.json())[game.id];
+    return backupPortfolios(await response.json());
+  })());
+}
+function preloadPortfolioImages() {
+  const portfolios = portfolioStore.read().portfolios;
+  preloadItemImages(portfolios);
+  if (portfolios.rs3 && portfolios.osrs) return;
+  void examplePortfolios()
+    .then((examples) => {
+      preloadItemImages(
+        Object.fromEntries(
+          ['rs3', 'osrs'].map((id) => [id, portfolios[id] ?? examples[id]]),
+        ),
+      );
+    })
+    .catch(() => {});
+}
+async function loadExample() {
+  try {
+    const example = (await examplePortfolios())[game.id];
     if (!usingExample) return;
     replacePortfolio(validatePortfolioData(example, game.id, market));
   } catch {
@@ -672,6 +694,7 @@ if ('serviceWorker' in navigator)
   navigator.serviceWorker
     .register('./sw.js', { updateViaCache: 'none' })
     .catch((e) => status('Offline setup failed: ' + e.message));
+preloadPortfolioImages();
 if (usingExample) loadExample();
 else {
   if (!Number.isSafeInteger(total())) market = null;

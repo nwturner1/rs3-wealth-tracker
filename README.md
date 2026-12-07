@@ -6,7 +6,7 @@ Track RuneScape 3 and Old School RuneScape wealth in separate portfolios.
 
 ## Getting started
 
-Switch games with the button at the top. Each game opens with example holdings, cash and sales. Use the welcome card to **Start fresh** with zero Coins after confirmation, or **Restore a backup** through the existing backup options. You can keep exploring the example until you’re ready.
+Switch games with the button at the top. Item images for both saved portfolios (or their examples when absent) preload in the background at startup. Each game opens with example holdings, cash and sales. Use the welcome card to **Start fresh** with zero Coins after confirmation, or **Restore a backup** through the existing backup options. You can keep exploring the example until you’re ready.
 
 - **Dashboard:** See total wealth, Cash, Owned items, Investments and GE trading capital, with an allocation chart showing how your wealth is distributed.
 - **Trading:** View Market Activity, Active Flips and Long-term Holdings. Add items with **Add item** or **Add flip**, filter holdings by Owned or Invested, and use each row's **⋯** menu to manage it. The app remembers your selected Trading tab within the browser session.
