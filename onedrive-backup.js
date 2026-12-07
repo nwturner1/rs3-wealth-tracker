@@ -13,7 +13,8 @@ export function setupOneDriveBackup({ serialize, validate, restore, isEditing = 
   function render() {
     const enabled = cloudState.enabled || auth?.isEnabled();
     const wrongAccount = !!(cloudState.accountId && auth?.getAccountId() && cloudState.accountId !== auth.getAccountId());
-    const reconnect = enabled && navigator.onLine && (wrongAccount || authState.status === 'reconnect' || cloudState.status === 'reconnect' || !auth?.getAccountId());
+    const reconnect = enabled && navigator.onLine && !working && authState.status !== 'restoring' &&
+      (wrongAccount || authState.status === 'reconnect' || cloudState.status === 'reconnect' || !auth?.getAccountId());
     $('oneDriveConnect').hidden = !!enabled;
     $('oneDriveConnect').disabled = working || !published;
     $('oneDriveReconnect').hidden = !reconnect;

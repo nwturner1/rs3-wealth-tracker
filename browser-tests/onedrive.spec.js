@@ -15,6 +15,26 @@ async function editCoins(page, quantity) {
   await page.getByRole('dialog').getByRole('button', { name: 'Save changes', exact: true }).click();
 }
 
+test('connecting goes to Microsoft without flashing a reconnect notification', async ({ page, previewURL }) => {
+  const cloud = await openOneDrive(page, previewURL);
+  await page.evaluate(() => localStorage.setItem('test-redirect-hold', 'yes'));
+  await connect(page);
+  await expect(page.locator('#oneDriveNotice')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Reconnect OneDrive', exact: true })).toBeHidden();
+  await page.evaluate(() => localStorage.removeItem('test-redirect-hold'));
+  await expect.poll(() => cloud.writes).toBe(1);
+});
+
+test('reconnecting hides the existing notification while the Microsoft redirect is prepared', async ({ page, previewURL }) => {
+  await openOneDrive(page, previewURL, { connected: true, failAuth: true });
+  await expect(page.locator('#oneDriveNotice')).toBeVisible();
+  await page.evaluate(() => localStorage.setItem('test-redirect-hold', 'yes'));
+  await page.locator('#oneDriveNoticeReconnect').click();
+  await expect(page.locator('#oneDriveNotice')).toBeHidden();
+  await page.evaluate(() => { localStorage.removeItem('test-auth-fail'); localStorage.removeItem('test-redirect-hold'); });
+  await expect(page.locator('#oneDriveStatus')).toContainText('Connected to OneDrive');
+});
+
 test('switching back restores newer cloud data on reload and foreground without uploading the old portfolio', async ({ page, previewURL }) => {
   const cloud = await openOneDrive(page, previewURL);
   await connect(page); await expect.poll(() => cloud.writes).toBe(1);
