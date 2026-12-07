@@ -8,4 +8,11 @@ export function setBackupClearLock(source, message = null) {
   button.disabled = clearLocks.size > 0;
   help.hidden = !button.disabled;
   help.textContent = [...clearLocks.values()].join(' ');
+  const start = document.getElementById('startFresh'),
+    startHelp = document.getElementById('startFreshHelp');
+  if (start) {
+    start.disabled = button.disabled;
+    startHelp.hidden = help.hidden;
+    startHelp.textContent = help.textContent;
+  }
 }

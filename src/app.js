@@ -495,6 +495,7 @@ async function loadExample() {
     replacePortfolio(validatePortfolioData(example, game.id, market));
   } catch {
     if (!usingExample) return;
+    $('exampleNotice').hidden = false;
     openPortfolio();
     status(
       'Example portfolio unavailable · you can restore a backup under Settings',
@@ -546,6 +547,12 @@ function showPage(page) {
   }
   pages.forEach((section) => (section.hidden = section.id !== page));
 }
+$('restoreExample').onclick = () => {
+  showPage('settings');
+  sessionStorage.setItem('rs3-current-page', 'settings');
+  $('backupHeading').focus({ preventScroll: true });
+  $('backupHeading').scrollIntoView({ block: 'start' });
+};
 const previousPage = sessionStorage.getItem('rs3-current-page');
 const savedPage =
   previousPage === 'alerts'

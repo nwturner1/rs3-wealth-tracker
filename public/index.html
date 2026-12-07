@@ -66,10 +66,25 @@
         Another tracker window is editing this data. Close it and reload this
         window to make changes.
       </p>
-      <p id="exampleNotice" class="muted" role="status" hidden>
-        Showing an example portfolio. Restore a backup or clear all items under
-        Settings → Backup to start your own.
-      </p>
+      <section id="exampleNotice" aria-labelledby="exampleHeading" hidden>
+        <h2 id="exampleHeading">Your portfolio starts here</h2>
+        <p class="muted">
+          You’re viewing example data. Start fresh or restore your existing
+          portfolio. You can also keep exploring the example.
+        </p>
+        <div class="welcome-actions">
+          <button
+            id="startFresh"
+            class="primary"
+            type="button"
+            aria-describedby="startFreshHelp"
+          >
+            Start fresh
+          </button>
+          <button id="restoreExample" type="button">Restore a backup</button>
+        </div>
+        <p id="startFreshHelp" class="muted" hidden></p>
+      </section>
       <div id="app" hidden>
         <nav class="app-nav" aria-label="Views">
           <button type="button" data-page="dashboard">
@@ -313,7 +328,7 @@
         <section id="settings" class="page" hidden>
           <h2 class="sr-only">Settings</h2>
           <article class="panel">
-            <h2>Backup</h2>
+            <h2 id="backupHeading" tabindex="-1">Backup</h2>
             <div class="cloud-backup" aria-labelledby="oneDriveHeading">
               <h3 id="oneDriveHeading">OneDrive autosave (recommended)</h3>
               <p class="muted">

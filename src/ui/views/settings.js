@@ -83,7 +83,10 @@ export function createSettingsView({
         isEditing: isBackupEditing,
       })
     : { queue() {}, async start() {} };
-  if (!portfolioWriter.writable) $('oneDriveConnect').disabled = true;
+  if (!portfolioWriter.writable) {
+    $('oneDriveConnect').disabled = true;
+    $('startFresh').disabled = true;
+  }
   const queueBackup = () => {
     if (portfolioWriter.writable) {
       queueFileBackup();
@@ -276,12 +279,14 @@ export function createSettingsView({
       }
     };
   }
-  $('clearPortfolio').onclick = () => {
+  function clearPortfolio(confirmExample = false) {
     if ($('clearPortfolio').disabled) return;
     if (
-      !getState().usingExample &&
+      (confirmExample || !getState().usingExample) &&
       !confirm(
-        'Clear all holdings, active flips, balances, sales, and wealth history?',
+        confirmExample
+          ? `Start a new ${game.name} portfolio? This replaces this game's example with an empty portfolio and zero Coins.`
+          : 'Clear all holdings, active flips, balances, sales, and wealth history?',
       )
     )
       return;
@@ -290,9 +295,16 @@ export function createSettingsView({
         'Portfolio cleared · add items under Long-term Holdings or Active Flips',
         validatePortfolio({ holdings: [] }, game.id),
       );
+      return true;
     } catch (error) {
       status(error.message);
     }
+  }
+  $('clearPortfolio').onclick = () => clearPortfolio();
+  $('startFresh').onclick = () => {
+    if (!getState().usingExample || !portfolioWriter.writable) return;
+    if (clearPortfolio(true))
+      document.querySelector('.app-nav [aria-current="page"]')?.focus();
   };
   return {
     queueBackup,

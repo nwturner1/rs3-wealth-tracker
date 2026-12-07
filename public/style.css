@@ -181,9 +181,20 @@ button.danger {
   margin-bottom: 8px;
 }
 #exampleNotice {
-  padding: 8px 10px;
+  margin: 12px 0;
+  padding: 16px;
   background: var(--hover);
+  border: 1px solid var(--line);
   border-radius: 8px;
+}
+#exampleNotice h2 {
+  margin-bottom: 8px;
+}
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
 }
 .game-picker button {
   display: flex;
