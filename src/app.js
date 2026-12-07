@@ -170,9 +170,12 @@ function applyMarket(m, updates) {
   if (!usingExample) queueBackup();
   render();
 }
-async function refresh() {
+async function refresh({ automatic = false } = {}) {
   checkForAppUpdate();
   if (busy) return;
+  const age = Date.now() - market?.at;
+  if (automatic && Number.isFinite(market?.at) && age >= 0 && age < 300000)
+    return;
   if (!holdings.length && !flips.length) {
     renderTrades();
     status(
@@ -262,7 +265,7 @@ function openPortfolio({ persist = true } = {}) {
   renderHistory();
   status(persistenceError);
   persistenceError = '';
-  if (firstOpen) queueMicrotask(refresh);
+  if (firstOpen) queueMicrotask(() => refresh({ automatic: true }));
 }
 const { searchItems } = createItemSearch({
   $,
@@ -668,6 +671,6 @@ else {
   openPortfolio();
 }
 setInterval(() => {
-  if (!$('app').hidden) refresh();
+  if (!$('app').hidden) refresh({ automatic: true });
 }, 300000);
 startBackups();

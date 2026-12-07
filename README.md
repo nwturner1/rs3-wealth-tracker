@@ -13,6 +13,8 @@ A simple browser app for keeping track of your RuneScape wealth. It supports Run
 
 Switch games using the button at the top. The app starts with an example portfolio. Restore a backup or clear the example under **Settings** to start your own.
 
+Each game keeps its own price cache. Opening or switching portfolios reuses prices fetched less than five minutes ago; older or missing caches trigger a fresh Wiki request. Automatic refresh checks run every five minutes while the app is open. Pull-to-refresh always requests fresh prices, even when the cache is recent.
+
 Use **Add item** or **Add flip** to search, select a result, and enter its details before adding it. A row's **⋯** menu lets you edit details, record a sale, move a holding, or remove it. Changes save immediately when confirmed. These shared dialogs appear as bottom sheets on phones and centered windows on larger screens. Expand a sale in History to inspect its costs and return. Its menu also lets you delete the record.
 
 Trading has three sub-tabs: **Market Activity**, **Active Flips** and **Long-term Holdings**. It defaults to Market Activity until you choose another sub-tab, then remembers your selection when you leave and return, including after a reload in the same browser session. Long-term Holdings shows one list with **Invested** and **Owned** labels. Use its dropdown to show all holdings or filter by either type. Add items or manage them through a row's actions. Quote freshness and the Wiki source appear together in the footer.
