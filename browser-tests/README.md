@@ -8,7 +8,7 @@ Each worker serves the built `dist/` app on its own loopback port using `scripts
 
 To regenerate the manifest's example-portfolio images, build first, then run `node browser-tests/capture-install-screenshots.mjs`. Keep manifest dimensions in sync if viewport sizes change.
 
-Structure checks also cover remembered Trading sub-tabs after navigation and reload, card expansion, collapsed holding quote visibility, sales menu spacing from 320px to 1280px, and pointer dismissal without losing keyboard focus indicators.
+Structure checks also cover remembered Trading sub-tabs after navigation and reload, card expansion, collapsed holding quote visibility, sales menu spacing from 320px to 1280px, pointer dismissal without losing keyboard focus indicators, and clearing the overflow-trigger highlight after a second tap closes the menu on mobile (including WebKit).
 
 Responsive workflow tests cover search → details → final add, cancel/validation, keyboard focus and reorder, pricing refresh during a draft, sale/undo, game separation, and small viewports. Offline editor checks run with real service workers in Chromium. File autosave checks are Chromium-only.
 

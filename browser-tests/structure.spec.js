@@ -579,6 +579,35 @@ test('holding rows use neutral linked names and an accessible overflow menu', as
   await expect(actions).toBeFocused();
 });
 
+test('tapping an overflow trigger twice clears its mobile highlight', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Touch interaction regression');
+  await openHoldings(page);
+  const actions = page.getByRole('button', {
+    name: 'Actions for Test hat',
+    exact: true,
+  });
+  const background = await actions.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  const color = await actions.evaluate(
+    (element) => getComputedStyle(element).color,
+  );
+  await actions.tap();
+  await expect(actions).toHaveAttribute('aria-expanded', 'true');
+  expect(
+    await actions.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    ),
+  ).not.toBe(background);
+  await actions.tap();
+  await expect(actions).toHaveAttribute('aria-expanded', 'false');
+  await expect(actions).toHaveCSS('background-color', background);
+  await expect(actions).toHaveCSS('color', color);
+});
+
 test('choosing a dropdown option clears focus from the closed control', async ({
   page,
 }) => {

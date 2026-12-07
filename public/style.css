@@ -1276,10 +1276,15 @@ html.dialog-open {
 .overflow-trigger::-webkit-details-marker {
   display: none;
 }
-.overflow-trigger:hover,
 .item-actions[open] > .overflow-trigger {
   background: var(--line);
   color: var(--text);
+}
+@media (hover: hover) {
+  .overflow-trigger:hover {
+    background: var(--line);
+    color: var(--text);
+  }
 }
 .overflow-options {
   position: absolute;
