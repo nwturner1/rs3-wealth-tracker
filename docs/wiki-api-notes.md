@@ -1,9 +1,21 @@
 # Wiki API integration notes
 
-The [RS3](https://runescape.wiki/w/RuneScape:Real-time_Prices#Acceptable_use_policy) and [OSRS](https://oldschool.runescape.wiki/w/RuneScape:Real-time_Prices#Acceptable_use_policy) policy review recorded on 2026-12-04 found a request for a descriptive User-Agent, with optional contact information. The policies reserve the right to restrict usage that threatens API stability. The review found no fixed polling interval, client-cache lifetime, attribution requirement, or retry algorithm.
+## Requests and caching
 
-The app requests bulk `/latest` data for the selected game, using one request for all tracked items. It refreshes on portfolio startup, manual refresh and a five-minute timer. Concurrent refreshes are deduplicated. Item searches use `/mapping` with a 24-hour catalog cache and share an in-flight catalog request. Requests have a 15-second timeout. Failed price requests retain saved values and do not immediately retry. If a catalog refresh fails, an existing cached catalog can still supply search results beyond its normal 24-hour freshness period. Market Activity shows the latest valid buy/sell reports for tracked items, including prices below 1,000 GP. It does not fetch a transaction-history endpoint. Automatic valuations, fallback behavior and stale-price indicators are described in the [valuation notes](valuation-and-tax.md).
+The selected game uses bulk `/latest` requests, not per-item calls. Automatic startup/timer checks reuse a market cache younger than five minutes. Missing or older caches fetch again, and explicit refresh always fetches. Concurrent refreshes are deduplicated. Market Activity displays latest valid buy/sell reports, including prices below 1,000 GP, without a transaction-history endpoint. See [valuation rules](valuation-and-tax.md) for pricing and stale indicators.
 
-The app sends `Api-User-Agent: rs3-wealth-tracker - RS3/OSRS portfolio valuation (+https://github.com/nwturner1/rs3-wealth-tracker)` on price and catalog requests. During development, CORS preflight checks for both games' `/latest` and `/mapping` endpoints returned HTTP 204 with `Access-Control-Allow-Headers: api-user-agent`. This allowed the browser header without a proxy at the time of testing. Browser fetch requests still use the browser's ordinary User-Agent. Chrome silently drops a custom User-Agent ([MDN](https://developer.mozilla.org/en-US/docs/Glossary/Forbidden_request_header)).
+Search uses `/mapping` with a 24-hour catalog cache and shared in-flight request. Requests time out after 15 seconds. Failed price requests retain saved values without immediate retries. Failed catalog requests can use an older cache.
 
-**Policy acceptance remains unresolved. Full compliance is not confirmed.** CORS permission establishes technical support, not a policy exemption. Ask the Wiki developers in the policies' `#api-discussion` channel to confirm that this `Api-User-Agent` satisfies their identification request. The reviewed Prices API policies do not explicitly document that alternative. MediaWiki-specific conventions should not be assumed to apply to the separate Prices API. The policies also recommend contacting that channel for real-time pipelines. No backend or proxy has been added.
+## Identification and policy review
+
+The [RS3](https://runescape.wiki/w/RuneScape:Real-time_Prices#Acceptable_use_policy) and [OSRS](https://oldschool.runescape.wiki/w/RuneScape:Real-time_Prices#Acceptable_use_policy) policies reviewed on December 4, 2026 request a descriptive User-Agent with optional contact details, reserve API-stability restrictions, and specify no fixed polling interval, cache lifetime, attribution requirement or retry algorithm.
+
+The app sends this header on price and catalog requests:
+
+```text
+Api-User-Agent: rs3-wealth-tracker - RS3/OSRS portfolio valuation (+https://github.com/nwturner1/rs3-wealth-tracker)
+```
+
+Development preflights for both games' `/latest` and `/mapping` returned HTTP 204 with `Access-Control-Allow-Headers: api-user-agent`. Requests retain the browser's ordinary User-Agent. [Chrome drops custom User-Agent headers](https://developer.mozilla.org/en-US/docs/Glossary/Forbidden_request_header).
+
+**Policy acceptance remains unresolved.** CORS support does not establish policy compliance. Confirm the alternative header with Wiki developers in `#api-discussion`, also recommended for real-time pipelines. The Prices API policies do not explicitly document it, and MediaWiki conventions may not apply. No backend or proxy is used.

@@ -1,66 +1,50 @@
 # Development
 
-Use Node.js 24 and npm. Install dependencies and build the bundled Microsoft authentication SDK before serving the project:
+Use Node.js 24 and npm:
 
 ```sh
 npm ci
 npm run build
 npm run check
-```
-
-Start the local server after building:
-
-```sh
 npm run dev
 ```
 
-Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) in your browser. The server serves `dist/`, the same artifact deployed to GitHub Pages. Rebuild after changing source or static assets, then reload. Alternatively, serve `dist/` with your preferred static server.
+Open [localhost:8765](http://127.0.0.1:8765/). The server serves `dist/`, the deployed artifact. Rebuild and reload after source or asset changes. Local development uses isolated browser-storage test backups, not your desktop OneDrive folder. Real Microsoft sign-in requires the registered production origin.
 
-Local development uses isolated browser-storage test backups where supported. It does not write to your desktop OneDrive folder or connect to Microsoft. Direct OneDrive sign-in currently requires the published tracker and its registered redirect URI.
+On PowerShell systems that block `npm.ps1` or `npx.ps1`, use `npm.cmd` and `npx.cmd`.
 
-## Formatting and commit hooks
-
-`npm ci` installs the Husky pre-commit hook automatically. Each commit runs
-Prettier on staged JavaScript, JSON, CSS, HTML, Markdown, YAML and web manifest
-files through lint-staged, then includes the formatted changes in the commit.
-Unstaged edits in partially staged files are preserved. If formatting fails,
-the commit stops so you can fix the error and try again.
+## Checks and commits
 
 ```sh
-npm run format
 npm run format:check
-```
-
-Use `format` to format the repository and `format:check` to check it without
-changing files. Generated output, dependencies and the npm lockfile are excluded.
-The deployment workflow also checks formatting. After installing dependencies
-with lifecycle scripts disabled, run `npm run prepare` to enable the hooks.
-
-## Tests
-
-With Node.js 24, npm and Microsoft Edge installed on Windows:
-
-```sh
-npm ci
-npx playwright install webkit
 npm test
 npm run test:browser
 ```
 
-On other platforms, install Chromium and WebKit with `npx playwright install --with-deps chromium webkit` before running the tests. The browser tests use Edge on Windows and include WebKit checks for Safari-style behavior. See the [browser test notes](../browser-tests/README.md) for browser overrides, testing limits and screenshot updates.
+Install browser engines first:
 
-Technical details about price requests are in the [Wiki API notes](wiki-api-notes.md).
+- Windows with Edge installed: `npx playwright install webkit`
+- Other platforms: `npx playwright install --with-deps chromium webkit`
 
-On Windows PowerShell systems that block `npm.ps1` or `npx.ps1`, use `npm.cmd` and `npx.cmd` for the commands above.
+`npm run test:browser` builds before testing. See [browser checks](../browser-tests/README.md) for engine overrides, CI and testing limits.
 
-Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, such as `fix: preserve selected Trading tab` or `docs: update backup guidance`.
+`npm run format` applies Prettier. Generated output, dependencies and the lockfile are excluded. The Husky pre-commit hook formats staged files through lint-staged, preserves unstaged edits and stops the commit on failure. If dependencies were installed with lifecycle scripts disabled, run `npm run prepare` to enable hooks.
 
-## Source and deployment
+Use [Conventional Commits](https://www.conventionalcommits.org/), such as `fix: preserve selected Trading tab`. Keep documentation plain and concise.
 
-See the [architecture overview](architecture.md) for module boundaries and the [persistence notes](persistence.md) for local data and concurrency rules.
+## Build and deployment
 
-`npm run build` copies `public/` to `dist/`, bundles `src/app.js` and the shared dialog module, and builds MSAL and its isolated redirect bridge. Asset contents determine the generated version and offline cache list. Do not edit generated files or manually change asset-version numbers. `npm run check` validates the artifact, its imports, matching entry/CSS/cache versions, and authentication callback exclusions.
+`npm run build` copies `public/` into `dist/` and bundles the application, shared dialog, MSAL SDK and isolated redirect bridge. Asset contents determine versions and the offline cache list. Do not edit generated files or manually change version numbers. `npm run check` validates asset paths, imports, versions and authentication callback exclusions.
 
-GitHub Actions runs unit tests, the build checks and browser regressions before deploying `dist/`. No source files, documentation, node_modules or development server are deployed. Keep the published OAuth redirect URI unchanged when reorganizing source.
+GitHub Actions builds once, runs unit and browser checks, then deploys only `dist/`. The browser projects run in parallel against that same artifact. Keep the production OAuth redirect URI unchanged when reorganizing source.
 
-For screenshot capture, build first, then run `node browser-tests/capture-responsive.mjs` or `node browser-tests/capture-install-screenshots.mjs`. Both use the shared static server in `scripts/server.mjs`. Responsive captures go to ignored `test-results/layouts/`. Install captures update `public/screenshots/`. Rebuild after regenerating install screenshots so `dist/` includes them.
+For module boundaries, storage rules and price requests, see [architecture](architecture.md), [persistence](persistence.md) and [Wiki API notes](wiki-api-notes.md).
+
+## Screenshots
+
+Build before running either capture script:
+
+- `node browser-tests/capture-responsive.mjs` writes light/dark layouts at 390px, 768px and 1280px to ignored `test-results/layouts/`.
+- `node browser-tests/capture-install-screenshots.mjs` updates `public/screenshots/`. Keep manifest dimensions aligned with viewport changes and rebuild afterward.
+
+Both use `scripts/server.mjs`.

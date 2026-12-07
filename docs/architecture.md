@@ -1,42 +1,51 @@
 # Architecture
 
-The tracker is a client-side JavaScript app deployed as static files. It uses native ES modules in source, the existing esbuild dependency for deployment, Node's test runner for unit checks, and Playwright for browser regressions.
+A static browser app using native ES modules, esbuild, Node's test runner and Playwright.
 
 ```text
 src/
-  app.js                     Startup, state publication and service/event coordination
-  application/               Portfolio actions, persistence boundary, market data, app updates
+  app.js                     Startup, state publication and service coordination
+  application/               Actions, persistence boundary, market data, app updates
   domain/                    Pure portfolio, valuation and tax calculations
-  storage/                   Versioned local persistence, migration and writer ownership
+  storage/                   Versioned records, migration and writer ownership
   backup/                    Backup format, file autosave and cloud synchronization
-    onedrive/                MSAL authentication, Graph transport and redirect entry
+    onedrive/                MSAL, Graph transport and redirect entry
   ui/
-    views/                   Dashboard, Trading, Holdings, History and backup Settings
-    components/              Shared rows, labels, dialogs, search, reorder and pull refresh
-    portfolio-handlers.js    View events and messages around portfolio actions
-public/                      HTML, CSS, icons, manifest, examples and worker template
-scripts/                     Build, asset metadata, artifact checks and local HTTP server
-test/                        Unit tests importing production modules directly
-browser-tests/               Workflow, accessibility, responsive and offline regressions
-docs/                        Developer and integration documentation
+    views/                   Dashboard, Trading, Holdings, History and Settings
+    components/              Rows, labels, dialogs, search, reorder and pull refresh
+    portfolio-handlers.js    View events and action messages
+public/                      HTML, CSS, icons, manifest, examples, worker template
+scripts/                     Build, asset metadata, checks and static server
+test/                        Unit tests importing production modules
+browser-tests/               Workflow, accessibility, responsive and offline tests
+docs/                        Developer and integration guides
 ```
 
 ## Boundaries
 
-Domain functions calculate values without browser APIs. Portfolio actions read the current portfolio through an explicit reader, build detached proposals, and call the supplied commit boundary. They own undo state and update it only after a successful commit. The persistence boundary delegates validation and the single storage write to the portfolio store, then publishes the committed state. UI handlers schedule backups and redraw after successful actions. See [persistence](persistence.md) for the full ordering and migration rules.
+Domain code has no browser dependencies. Actions build detached proposals and commit through the [persistence boundary](persistence.md), updating undo state only after success. UI handlers then queue backups and redraw.
 
-Views receive state readers and explicit callbacks rather than importing mutable application state. Dashboard owns selection/hover state. History owns date-filter handlers. Shared item rows, dialogs, item search and gestures are reused across views and screen sizes. Responsive styling stays in one stylesheet under `public/`. Shared dialogs track pointer versus keyboard input so pointer-restored button, summary and select focus has no lingering outline while keyboard focus remains visible. Live-priced position cards share one expanded activity selection. Coins and RS3 Spirit shards have no activity expansion.
+Views receive state readers and explicit callbacks, not mutable application state. Dashboard owns chart interaction, History owns date filters, and shared components handle rows, dialogs and gestures. `public/style.css` owns responsive styling. Dialogs distinguish pointer and keyboard focus. Live-priced cards share one expanded activity selection, excluding Coins and RS3 Spirit shards.
 
-Backup parsing and comparison live in `src/backup/format.js`, shared by file and cloud autosave. File access and OneDrive authentication/transport remain separate. The cloud engine handles pending data, retries and conflicts. The OneDrive settings view connects those services to existing controls. Graph ETags, account binding and autosave permission handling retain their existing contracts.
+`src/backup/format.js` parses and compares backups for both providers. File access and OneDrive authentication/transport remain separate from the cloud queue, which owns pending data, retries and conflicts. The settings view connects them to controls. See [OneDrive](onedrive.md) for account, permission and conditional-write contracts.
 
 ## Navigation state
 
-`src/app.js` coordinates the top-level pages and Trading sub-tabs. Session storage keeps the current page (`rs3-current-page`), last Trading sub-tab (`rs3-trading-page`), holdings filter (`rs3-holdings-filter`) and last specific holding destination (`rs3-holdings-group`). Returning to Trading restores a valid saved sub-tab, defaulting to Market Activity when none is saved. These preferences survive reloads in the same browser session and are shared between game views in that session. They are not part of portfolio backups. Legacy Holdings and trade-group selections are migrated at startup.
+`src/app.js` coordinates pages and Trading tabs. Session storage holds:
+
+| Key                   | Purpose                                         |
+| --------------------- | ----------------------------------------------- |
+| `rs3-current-page`    | Current top-level page                          |
+| `rs3-trading-page`    | Last Trading tab, defaulting to Market Activity |
+| `rs3-holdings-filter` | Holdings filter                                 |
+| `rs3-holdings-group`  | Last specific holding destination               |
+
+Preferences survive reloads, are shared between games within the session and are excluded from backups. Startup migrates legacy Holdings and trade-group selections.
 
 ## Build and tests
 
-The build emits one application entry and a separately shared dialog module, plus the local MSAL SDK and isolated authentication bridge. `public/sw.js` is a template. The build derives the entry/CSS version and worker cache contents from generated assets, excluding authentication callbacks. App-update checks compare versions for inequality because content-based versions are not chronological.
+The build emits the app, shared dialog, local MSAL SDK and isolated authentication bridge. Generated asset contents determine entry/CSS versions and the worker cache, excluding authentication callbacks. Update checks compare version inequality because content-derived versions are not chronological.
 
-Unit tests import exported production factories and use injected storage, network, time or minimal DOM adapters. They do not slice or evaluate application source. Browser tests serve `dist/` so they exercise the deployed bundles, asset paths and worker. Legacy-shaped fixture access remains test-only, with initial seeds exercising real migration. Existing OneDrive mocks retain real conditional-write and account checks.
+Unit tests import production factories with injected storage, network, time or minimal DOM adapters. They do not evaluate slices of application source. Browser tests serve the deployed `dist/` bundles and exercise migrations through test-only legacy fixtures.
 
-Prefer a focused module when adding functionality. Keep portfolio changes inside the existing persistence boundary, keep UI work in views/components, and run the [development checks](development.md) before changing deployed behavior.
+Keep new code in focused modules and portfolio writes inside the persistence boundary. See [development](development.md) and [browser checks](../browser-tests/README.md) for validation.

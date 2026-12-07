@@ -1,25 +1,41 @@
 # Portfolio persistence
 
-Both game portfolios are stored together in one versioned browser-storage record. Changes are validated and saved before the displayed portfolio or undo history changes. A failed save keeps the previous data intact. Existing per-game storage migrates automatically, with the old records retained for recovery and no longer updated. Restoring a backup containing both games saves them together.
-
-Only one tracker window can edit data at a time. Other windows show a read-only notice and cannot autosave over the editing window. Close the editing window and reload another window to edit there. This protection uses Web Locks in supported browsers over HTTPS (or localhost), including offline use. If the API is unavailable, the tracker stays read-only. Reloading and switching games release the previous window's lock.
+Both games share one versioned browser-storage record. Validation and storage succeed before displayed state or undo history changes. Failed saves preserve previous data. Two-game imports commit atomically.
 
 ## Record and migration
 
-`src/storage/portfolio-store.js` owns the canonical localStorage key `rs3-wealth-portfolios`. Version 1 contains `{ version, revision, portfolios: { rs3, osrs } }`. An uninitialized game is `null`. Market/catalog caches, UI preferences and authentication/backup metadata remain separate from the portfolio record.
+`src/storage/portfolio-store.js` owns `rs3-wealth-portfolios`:
 
-At startup, an existing canonical record takes precedence. Otherwise both games are read from the legacy per-game keys, validated, and migrated in one write. Legacy records are retained for recovery but are never updated after migration. Every initialized portfolio includes a Coins holding with a zero balance if no normal cash balance was present. Existing version-1 records missing that default are normalized and persisted together in one write. Existing balances, including investment balances, are preserved. Invalid portfolio records and unsupported versions fail without replacing stored data. Validation also normalizes supported legacy fields: history entries with an invalid date shape or value are filtered out, history is limited to the last 730 entries, and invalid sales, duplicate flips and duplicate non-Coins holdings within the same ownership group are rejected. Duplicate Coins holdings in the same group are merged.
+```js
+{ version: 1, revision, portfolios: { rs3, osrs } }
+```
 
-`src/application/portfolio-persistence.js` validates and commits through the store before publishing application state. Actions record or consume undo metadata only after that call succeeds. Backups are queued after successful publication. Imports validate all supplied games and commit them together. The JSON backup envelope remains `{ portfolios }`, independently of the local record's version and revision.
+An uninitialized game is `null`. Market/catalog caches, UI preferences and backup/authentication metadata stay outside this record. Backup JSON retains the independent `{ portfolios }` envelope.
+
+An existing canonical record takes precedence. Otherwise startup validates both games' legacy keys and migrates them in one write, retaining the old keys for recovery without updating them again. Invalid records and unsupported versions never replace stored data.
+
+Normalization:
+
+- Adds zero-balance Coins when normal cash is absent, including older version-1 records. Existing cash and investment balances are preserved, and both games normalize in one write.
+- Filters history with invalid date shapes or values and retains the last 730 entries.
+- Rejects invalid sales, duplicate flips and duplicate non-Coins holdings within one ownership group. Duplicate Coins in a group are merged.
+
+`src/application/portfolio-persistence.js` validates and commits before publishing state. Actions update undo metadata afterward, then queue backups. Imports validate every supplied game before committing.
 
 ## Concurrent windows
 
-A document holds the origin-wide `rs3-wealth-portfolio-writer` Web Lock for its editing lifetime. Secondary documents can view saved data but cannot commit or initialize autosave providers. Closing, reloading or switching games releases the lock on `pagehide`. A document restored from the back/forward cache reloads before editing. Browsers without Web Locks fail closed in read-only mode.
+The editing document holds the origin-wide `rs3-wealth-portfolio-writer` Web Lock. Other windows remain read-only and cannot commit or initialize autosave providers. Close the editing window and reload another to transfer ownership.
 
-Before each commit the store also checks that the raw persisted record matches its loaded revision. External changes require a reload rather than a silent overwrite. Local writer ownership is independent of network connectivity. OneDrive continues to use its existing server ETag conditional-write protection.
+Web Locks require a supported browser on HTTPS or localhost and work offline. Without the API, editing stays disabled. `pagehide` releases the lock during closing, reloads and game switches. Back/forward-cache restores reload before editing.
+
+Each commit also checks the raw record against the loaded revision. External changes require reload instead of silent overwrite. This local lock is independent of OneDrive's server-side ETag checks.
+
+## Coins and backup comparison
+
+Zero-balance default Coins do not count as user edits in backup comparisons. Nonzero balances do. File autosave recognizes the previous comparison hash so existing clean links can still restore newer backups after normalization.
+
+Portfolio actions prohibit adding, moving or removing Coins, and both cached and new searches exclude it.
 
 ## Verification
 
-Unit tests cover validation, storage failures, migration, stale revisions, writer ownership and undo recovery. Browser tests exercise failed editing and undo retries, both-game import in one write, competing documents, game switching and offline reloads. See the [browser testing notes](../browser-tests/README.md) and [OneDrive live testing checklist](onedrive.md#manual-live-testing).
-
-Default zero-balance Coins are ignored by the backup edit signature so normalization cannot make a clean device appear to have unsynced user edits. Nonzero balances remain part of conflict detection. File autosave recognizes the previous comparison hash when checking links created before this change, so existing clean links can still adopt newer backups automatically. Coins cannot be added, moved or removed through portfolio actions, and cached/new item searches exclude it.
+Unit tests cover validation, migration, storage failures, stale revisions, writer ownership and undo recovery. Browser tests cover failed-save retries, two-game imports, competing windows, game switching and offline reloads. See [browser checks](../browser-tests/README.md) and the [live OneDrive checklist](onedrive.md#manual-live-testing).

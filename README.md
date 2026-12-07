@@ -8,6 +8,7 @@ Track RuneScape 3 and Old School RuneScape wealth in separate portfolios.
 
 Switch games with the button at the top. The app opens with an example portfolio. Restore a backup or clear the example in **Settings** to start your own.
 
+- **Dashboard:** See total wealth, Cash, Owned items, Investments and GE trading capital, with an allocation chart showing how your wealth is distributed.
 - **Trading:** View Market Activity, Active Flips and Long-term Holdings. Add items with **Add item** or **Add flip**, filter holdings by Owned or Invested, and use each row's **⋯** menu to manage it. The app remembers your selected Trading tab within the browser session.
 - **Prices:** Expand item cards for the latest saved buy/sell quotes. Automatic valuations use the midpoint, a single available quote or a saved price. Manual prices stay unchanged, and stale or missing prices are labelled. Each game reuses prices fetched within five minutes. Automatic checks run every five minutes, and mobile pull-to-refresh always fetches fresh prices.
 - **Cash:** Edit the permanent Coins holding to set your balance. Owned RS3 Spirit shards count as Cash at a fixed 25 GP each. This rule does not apply to OSRS.
