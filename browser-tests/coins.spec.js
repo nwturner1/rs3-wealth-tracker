@@ -10,6 +10,23 @@ const coins = (quantity) => ({
 });
 const nav = (page) => page.getByRole('navigation', { name: 'Views' });
 
+for (const game of ['rs3', 'osrs'])
+  test(`${game} Coins renders the bundled 10k stack with external images unavailable`, async ({
+    page,
+  }) => {
+    await page.goto('/?game=' + game);
+    await openHoldings(page);
+    const icon = page.locator('#holdingsList .holding .item-icon');
+    await expect(icon).toHaveClass(/loaded/);
+    await expect(icon.locator('img')).toHaveAttribute(
+      'src',
+      './coins-10000.png',
+    );
+    expect(
+      await icon.locator('img').evaluate((image) => image.naturalWidth),
+    ).toBeGreaterThan(0);
+  });
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     for (const game of ['rs3', 'osrs']) {

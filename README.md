@@ -53,7 +53,7 @@ The app has no developer-run backend, analytics or telemetry. It does not send p
 
 - **Microsoft:** Handles OneDrive sign-in and authentication tokens. If you connect OneDrive, your portfolio backup is sent directly to your OneDrive app folder. Authentication data is managed by MSAL in your browser and Microsoft.
 - **GitHub Pages:** Hosts the app files and receives ordinary web requests and hosting metadata, such as your IP address and browser headers. The app does not include portfolio or authentication data in those requests. OAuth responses are processed locally in the browser.
-- **RuneScape services:** The Wiki receives bulk price/catalog requests. Jagex receives item-image requests containing item IDs, without quantities, costs or full portfolio contents.
+- **RuneScape services:** The Wiki receives bulk price/catalog requests. Jagex receives item-image requests containing item IDs, without quantities, costs or full portfolio contents. Coins in both portfolios use a bundled RuneScape 10k stack image, so they load offline without an external image request. The image comes from the [RuneScape Wiki](https://runescape.wiki/w/File:Coins_10000.png).
 
 Local file autosave writes to the file you choose. If it is in a synced folder, that folder's sync client uploads it to its service. You can use local file autosave and manual backups without connecting a Microsoft account through the app.
 
