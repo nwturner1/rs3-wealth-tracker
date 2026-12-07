@@ -1,5 +1,11 @@
 import { isInvested } from '../../domain/portfolio.js';
 
+export function closeMenuBeforeAction(menu, trigger, run, schedule = callback => requestAnimationFrame(callback)) {
+  menu.open = false;
+  trigger.focus();
+  schedule(run);
+}
+
 export function createItemRows({ game, gp, itemLabel, editPosition, saleDialog, moveHolding, removeFlip, removeItem, positionFocus, flipValuation, document = globalThis.document }) {
 
   function holdingBadge(item) {
@@ -32,7 +38,7 @@ export function createItemRows({ game, gp, itemLabel, editPosition, saleDialog, 
       const button = document.createElement('button'); button.type = 'button'; button.textContent = entry.label;
       if (entry.ariaLabel) button.setAttribute('aria-label', entry.ariaLabel);
       if (entry.danger) button.className = 'danger';
-      button.onclick = () => { menu.open = false; trigger.focus(); entry.run(); };
+      button.onclick = () => closeMenuBeforeAction(menu, trigger, entry.run);
       list.append(button);
     }
     menu.append(trigger, list);
