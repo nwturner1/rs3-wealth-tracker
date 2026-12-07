@@ -8,11 +8,11 @@ Each worker serves `dist/` on its own loopback port through `scripts/server.mjs`
 
 ## CI
 
-GitHub Actions builds and checks `dist/` once, then shares it with three parallel jobs: desktop Chromium, mobile Chromium and mobile WebKit. Jobs invoke Playwright directly to avoid rebuilding. Browser downloads are cached by OS, architecture, engine and lockfile. Linux system dependencies are installed every run, and browsers download only on cache misses. Deployment waits for all checks and publishes the tested artifact.
+GitHub Actions builds and checks `dist/` once, then shares it with three parallel jobs: desktop Chromium, mobile Chromium and mobile WebKit. Jobs invoke Playwright directly to avoid rebuilding. Browser jobs run in the official Playwright container, which includes Chromium, WebKit and their Linux system dependencies. The workflow no longer installs browser dependencies or restores a separate browser cache. Keep the container tag aligned with the Playwright version in `package-lock.json` when upgrading; Node.js 24 and npm dependencies are still set up in each job. Deployment waits for all checks and publishes the tested artifact.
 
 ## Coverage and fixtures
 
-- **UI:** Navigation and remembered Trading tabs, item search/edit/sale/undo, expansion, ordering, date filters, keyboard focus, mobile gestures, quote formatting, manifests and layouts from 320px to 1280px.
+- **UI:** Startup keeps placeholder status text hidden while preserving saved-data errors. Navigation and remembered Trading tabs, item search/edit/sale/undo, expansion, ordering, date filters, keyboard focus, mobile gestures, quote formatting, manifests and layouts from 320px to 1280px.
 - **Welcome:** Both game examples include cash and sample sales without creating a saved portfolio. Start fresh requires confirmation, preserves the other game and respects writer/autosave locks. Restore opens the backup options, and the card disappears after starting or importing a portfolio.
 - **CSP:** Both entry pages reject inline/external scripts. Allowed HTTPS requests and dynamic styles remain usable. The existing SDK, mocked OneDrive and offline suites run with the policy enforced. Real-account authentication and storage-host variations still require live checks after policy changes.
 - **Persistence:** Failed saves and undo recovery, atomic two-game restore, writer-lock handoff, offline reloads with real Chromium service workers, and Chromium-only file autosave.

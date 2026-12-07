@@ -67,8 +67,7 @@ try {
     canWrite: () => portfolioWriter.writable,
   });
 } catch (error) {
-  $('status').textContent =
-    'Saved portfolio could not be loaded: ' + error.message;
+  status('Saved portfolio could not be loaded: ' + error.message);
   throw error;
 }
 let persistenceError = '';
