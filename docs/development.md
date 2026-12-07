@@ -63,4 +63,4 @@ See the [architecture overview](architecture.md) for module boundaries and the [
 
 GitHub Actions runs unit tests, the build checks and browser regressions before deploying `dist/`. No source files, documentation, node_modules or development server are deployed. Keep the published OAuth redirect URI unchanged when reorganizing source.
 
-For screenshot capture, build first, then run `node browser-tests/capture-responsive.mjs` or `node browser-tests/capture-install-screenshots.mjs`. Both use the shared static server in `scripts/server.mjs`. Responsive captures go to ignored `test-results/layouts/`; install captures update `public/screenshots/`. Rebuild after regenerating install screenshots so `dist/` includes them.
+For screenshot capture, build first, then run `node browser-tests/capture-responsive.mjs` or `node browser-tests/capture-install-screenshots.mjs`. Both use the shared static server in `scripts/server.mjs`. Responsive captures go to ignored `test-results/layouts/`. Install captures update `public/screenshots/`. Rebuild after regenerating install screenshots so `dist/` includes them.

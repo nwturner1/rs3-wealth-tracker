@@ -17,11 +17,11 @@ Use **Add item** or **Add flip** to search, select a result, and enter its detai
 
 Trading has three sub-tabs: **Market Activity**, **Active Flips** and **Long-term Holdings**. It defaults to Market Activity until you choose another sub-tab, then remembers your selection when you leave and return, including after a reload in the same browser session. Long-term Holdings shows one list with **Invested** and **Owned** labels. Use its dropdown to show all holdings or filter by either type. Add items or manage them through a row's actions. Quote freshness and the Wiki source appear together in the footer.
 
-Market Activity uses compact GP values, with exact amounts in tooltips. Instant-buy and instant-sell quote fields show exact GP values. Click a flip or holding card outside its links and controls to expand the latest saved buy/sell reports, ordered newest first; only one card expands at a time. The cards have no expansion arrows, and keyboard and screen-reader users can use the labelled expansion button. Long-term Holdings hides its instant-buy/sell fields until the card is expanded; Active Flips keeps those fields visible. These reports are the latest available quotes for each side, not a full transaction history.
+Market Activity uses compact GP values, with exact amounts in tooltips. Instant-buy and instant-sell quote fields show exact GP values. Click a flip or holding card outside its links and controls to expand the latest saved buy/sell reports, ordered newest first. Only one card expands at a time. The cards have no expansion arrows, and keyboard and screen-reader users can use the labelled expansion button. Long-term Holdings hides its instant-buy/sell fields until the card is expanded. Active Flips keeps those fields visible. These reports are the latest available quotes for each side, not a full transaction history.
 
 History shows your current wealth above its chart. The trend appears once snapshots exist for more than one day.
 
-Every portfolio includes Coins. Edit its quantity in Long-term Holdings to set your balance. It cannot be removed or moved and does not appear in item search. Clearing a portfolio resets its balance to zero. RS3 Spirit shards use a fixed 25 GP price and count as Cash when Owned; their Long-term Holdings cards have no live quote fields or expandable market activity. This fixed-price rule does not apply to OSRS.
+Every portfolio includes Coins. Edit its quantity in Long-term Holdings to set your balance. It cannot be removed or moved and does not appear in item search. Clearing a portfolio resets its balance to zero. RS3 Spirit shards use a fixed 25 GP price and count as Cash when Owned. Their Long-term Holdings cards have no live quote fields or expandable market activity. This fixed-price rule does not apply to OSRS.
 
 Automatic prices use the latest buy/sell midpoint, falling back to a single quote or saved price. Manual prices stay under your control. Stale and unavailable values are identified. Recorded sales show GE tax and net proceeds, with a tax-free direct-trade option. Historical sales remain unchanged. See [valuation and tax rules](docs/valuation-and-tax.md).
 
@@ -60,3 +60,5 @@ Local file autosave writes to the file you choose. If it is in a synced folder, 
 ## Development
 
 For local setup, tests and deployment, see the [development guide](docs/development.md). Contributors can also read the [architecture overview](docs/architecture.md).
+
+Write documentation in plain, natural language. Do not use semicolons in documentation unless they are necessary, such as in code examples or required syntax. Prefer separate sentences or commas in prose.
