@@ -493,6 +493,9 @@ button.danger {
 .position-row {
   display: block;
 }
+.position-row[data-activity-key] {
+  cursor: pointer;
+}
 .position-identity {
   display: grid;
   min-width: 0;
