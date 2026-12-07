@@ -143,14 +143,21 @@ test('GE trading capital multiplies midpoint or single quotes by each active fli
   assert.equal(tradingCapital(flips, legacy, now), 10500);
 });
 
-test('refresh counts distinct tracked IDs and only fresh tradeable quotes', () => {
+test('refresh counts distinct non-Coins IDs and only fresh tradeable quotes', () => {
   const holdings = [{id:995}, {id:1044}, {id:565}, {id:536}];
   const flips = [{id:1044}, {id:4151}];
   const market = {at:now*1000, itemTrades:{
     995:[trade(1, now)], 1044:[trade(2000, now)], 565:[trade(4000, stale)], 4151:[trade(1600, now)]
   }};
-  assert.deepEqual(marketQuoteCounts(holdings, flips, market, now), {quoted:2, tracked:5});
-  assert.deepEqual(marketQuoteCounts(holdings, flips, null, now), {quoted:0, tracked:5});
+  assert.deepEqual(marketQuoteCounts(holdings, flips, market, now), {quoted:2, tracked:4});
+  assert.deepEqual(marketQuoteCounts(holdings, flips, null, now), {quoted:0, tracked:4});
+});
+
+test('Owned and Invested Coins alone do not count as tracked quotes', () => {
+  const holdings = [{id:995, category:3}, {id:995, category:4}];
+  const market = {itemTrades:{995:[trade(1, now)]}};
+  assert.deepEqual(marketQuoteCounts(holdings, [], market, now), {quoted:0, tracked:0});
+  assert.deepEqual(marketQuoteCounts(holdings, [], null, now), {quoted:0, tracked:0});
 });
 
 test('Recent trades preserves tracking, the 1,000 GP floor, and newest-first order', () => {

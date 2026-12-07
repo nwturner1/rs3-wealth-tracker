@@ -21,6 +21,16 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
 });
 
+test('quote freshness excludes Owned and Invested Coins', async ({ page }) => {
+  await page.evaluate(() => {
+    const items = JSON.parse(window.testStorage.getItem('rs3-holdings'));
+    for (const category of [3, 4]) items.push({ id: 995, name: 'Coins', category, quantity: 10, unit: 1, automatic: false });
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
+  });
+  await page.reload();
+  await expect(page.locator('#lastMarketCheck')).toContainText('2 of 2 quotes fresh');
+});
+
 test('one holdings list shows ownership indicators and filters without changing portfolio data', async ({ page }) => {
   await page.evaluate(() => {
     const items = JSON.parse(window.testStorage.getItem('rs3-holdings'));

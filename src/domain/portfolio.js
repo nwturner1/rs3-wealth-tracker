@@ -111,11 +111,11 @@ export function holdingPriceUpdates(holdings,itemTrades,now){
   return updates;
 }
 export function marketQuoteCounts(holdings,flips,market,now=Date.now()/1000){
-  const tracked=new Set([...holdings,...flips].map(item=>item.id));
+  const tracked=new Set([...holdings,...flips].filter(item=>item.id!==995).map(item=>item.id));
   const freshSince=now-MAX_QUOTE_AGE;
   const quoted=[...tracked].filter(id=>{
     const trade=cachedTrades(id,market)[0]??market?.prices?.[id];
-    return id!==995&&trade?.time>=freshSince;
+    return trade?.time>=freshSince;
   }).length;
   return {quoted,tracked:tracked.size};
 }
