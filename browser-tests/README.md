@@ -14,6 +14,7 @@ GitHub Actions builds and checks `dist/` once, then shares it with three paralle
 
 - **UI:** Navigation and remembered Trading tabs, item search/edit/sale/undo, expansion, ordering, date filters, keyboard focus, mobile gestures, quote formatting, manifests and layouts from 320px to 1280px.
 - **Welcome:** Both game examples include cash and sample sales without creating a saved portfolio. Start fresh requires confirmation, preserves the other game and respects writer/autosave locks. Restore opens the backup options, and the card disappears after starting or importing a portfolio.
+- **CSP:** Both entry pages reject inline/external scripts. Allowed HTTPS requests and dynamic styles remain usable. The existing SDK, mocked OneDrive and offline suites run with the policy enforced. Real-account authentication and storage-host variations still require live checks after policy changes.
 - **Persistence:** Failed saves and undo recovery, atomic two-game restore, writer-lock handoff, offline reloads with real Chromium service workers, and Chromium-only file autosave.
 - **OneDrive:** Mocked MSAL/Graph flows, actual bundled SDK initialization, account binding, pending uploads, conflicts, and restoration on startup/foreground. Tests cover empty devices, late downloads, open drafts and delayed desktop file synchronization.
 

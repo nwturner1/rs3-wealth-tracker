@@ -17,6 +17,22 @@ for (const name of [
 assert(!(await readdir(root)).includes('node_modules'));
 assert(!(await readdir(root)).includes('src'));
 const callback = await readFile(resolve(root, 'redirect.html'), 'utf8');
+for (const source of [html, callback]) {
+  const policy = source.match(
+    /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/,
+  )?.[1];
+  assert(policy, 'Missing Content Security Policy');
+  const directives = new Map(
+    policy.split(';').map((part) => {
+      const [name, ...values] = part.trim().split(/\s+/);
+      return [name, values];
+    }),
+  );
+  assert.deepEqual(directives.get('script-src'), ["'self'"]);
+  assert.deepEqual(directives.get('object-src'), ["'none'"]);
+  assert.deepEqual(directives.get('base-uri'), ["'none'"]);
+  assert(source.indexOf('Content-Security-Policy') < source.indexOf('<link'));
+}
 assert.equal((callback.match(/<script/g) || []).length, 1);
 assert(callback.includes('./vendor/msal-redirect.js'));
 assert(!callback.includes('app.js'));

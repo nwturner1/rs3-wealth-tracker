@@ -40,6 +40,14 @@ GitHub Actions builds once, runs unit and browser checks, then deploys only `dis
 
 For module boundaries, storage rules and price requests, see [architecture](architecture.md), [persistence](persistence.md) and [Wiki API notes](wiki-api-notes.md).
 
+## Content Security Policy
+
+Both the tracker and authentication callback declare a CSP immediately after the charset. Scripts and workers load only from this origin. Inline scripts, eval, plugins, base-URL changes and native form submissions are blocked. Images come from local assets or Jagex, and authentication frames may use this origin, `login.microsoftonline.com` or `login.live.com`.
+
+Inline styles remain allowed for charts, dialogs and gestures. HTTPS connections remain allowed because Graph supplies preauthenticated download URLs on variable storage hosts. This deliberately preserves the verified transport contract rather than adding a download-host allowlist. The policy restricts script execution but does not provide a narrow network-exfiltration boundary.
+
+The meta policy cannot provide report-only mode or `frame-ancestors`. Do not add unsupported directives or COOP headers to the MSAL callback. Build checks verify the core restrictions, and browser tests exercise blocking, permitted requests, MSAL initialization and offline use. After policy changes, repeat real-account sign-in, token renewal and backup download/upload checks before treating the policy as verified on those flows.
+
 ## Screenshots
 
 Build before running either capture script:
