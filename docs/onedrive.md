@@ -32,6 +32,8 @@ Unit tests cover authentication boundaries, durable queues, account binding, con
 
 ## Manual live testing
 
+The user verified stale-ETag rejection (HTTP 412), conflicting offline edits in both device reconnection orders, and desktop/mobile switching. Conflict protection is resolved for those scenarios. The checklist below is for regression testing. See the [recorded results](onedrive-provider-notes.md#live-account-verification).
+
 Export a separate local backup first. After deployment, use Update app or relaunch and confirm the callback/MSAL bundles return HTTP 200. Do not clear site data or reinstall to update, which can discard local changes.
 
 1. **Connect:** Test a personal account in iPhone Safari, installed iOS PWA, Android Chrome/PWA and desktop. Confirm app-folder consent, return to the same game/view, and a successful backup status.
@@ -45,4 +47,4 @@ Export a separate local backup first. After deployment, use Update app or relaun
 
 ## Implementation references
 
-[Authentication notes](onedrive-auth-notes.md) cover SDK state and callbacks. [Transport notes](onedrive-provider-notes.md) cover Graph contracts, primary sources and outstanding live checks. The provider-neutral queue in `src/backup/cloud-backup.js` uses `read` and conditional `write`. OneDrive is the only cloud provider.
+[Authentication notes](onedrive-auth-notes.md) cover SDK state and callbacks. [Transport notes](onedrive-provider-notes.md) cover Graph contracts, primary sources and live verification results. The provider-neutral queue in `src/backup/cloud-backup.js` uses `read` and conditional `write`. OneDrive is the only cloud provider.

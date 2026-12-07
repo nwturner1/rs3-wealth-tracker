@@ -18,4 +18,4 @@ Api-User-Agent: rs3-wealth-tracker - RS3/OSRS portfolio valuation (+https://gith
 
 Development preflights for both games' `/latest` and `/mapping` returned HTTP 204 with `Access-Control-Allow-Headers: api-user-agent`. Requests retain the browser's ordinary User-Agent. [Chrome drops custom User-Agent headers](https://developer.mozilla.org/en-US/docs/Glossary/Forbidden_request_header).
 
-**Policy acceptance remains unresolved.** CORS support does not establish policy compliance. Confirm the alternative header with Wiki developers in `#api-discussion`, also recommended for real-time pipelines. The Prices API policies do not explicitly document it, and MediaWiki conventions may not apply. No backend or proxy is used.
+**Policy acceptance is awaiting the API team's response.** The user has contacted the team. CORS support does not establish policy compliance. The Prices API policies do not explicitly document the alternative header, and MediaWiki conventions may not apply. The policies recommend `#api-discussion` for identification questions and real-time pipelines. No backend or proxy is used.

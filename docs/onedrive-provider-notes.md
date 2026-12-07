@@ -18,6 +18,14 @@ Each request, including response consumption, has a 30-second abort deadline. In
 - [Download content in JavaScript](https://learn.microsoft.com/en-us/graph/api/driveitem-get-content?view=graph-rest-1.0): authenticated /content redirects conflict with browser preflight. Preauthenticated download URLs need no Authorization.
 - [Upload sessions](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession?view=graph-rest-1.0): session creation documents If-Match and final name conflicts, but adds another service operation and permission compatibility surface. The provider uses simple content uploads for bounded backups.
 
-## Live-account verification still required
+## Live-account verification
 
-Live phone backup has been confirmed after adding the full-metadata lookup for missing download URLs. Automated tests use injected native-fetch responses and cover both direct URLs and that fallback. These results do not verify every browser or service-side conflict behavior. Repeat consent and read/create/update checks on iOS Safari/PWA, Android and desktop. Confirm a stale ETag PUT returns 412 without changing content, and two creation requests for the same missing name produce one success and one conflict without replacement. Verify returned metadata includes an ETag and that the Graph-provided HTTPS download URL works without credentials. If these checks fail, keep the local pending backup and surface the error. Do not drop conditions or broaden scopes. Live concurrent-write checks remain outstanding.
+User-reported manual results recorded December 7, 2026:
+
+- Microsoft Graph returned HTTP 412 for an upload using a stale `If-Match` ETag.
+- Two devices edited portfolios offline. Reconnecting Device A, then Device B, correctly detected a conflict.
+- Repeating the offline-edit test with Device B reconnecting first also correctly detected a conflict.
+
+All three passed. Stale writes and conflicting offline changes did not silently overwrite newer backups in these scenarios. Desktop/mobile switching and live phone backup were also verified. OneDrive conflict protection is a resolved production concern. Preserve the conditional-write implementation and use these cases as regression checks after synchronization changes, including localStorage migrations.
+
+Automated transport tests cover direct download URLs, the full-metadata fallback and client-side conditional requests. The reported manual tests do not establish simultaneous creation of a missing file or every browser permutation. Those remain useful additional regression cases, not evidence of a known conflict-protection defect. Do not remove conditions or broaden scopes.
