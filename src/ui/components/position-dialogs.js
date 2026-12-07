@@ -241,10 +241,10 @@ export function createPositionDialogs({
     content.append(
       emptyMessage(
         holding.cost == null
-          ? 'Cost basis unknown. Proceeds are added to Owned Coins.'
+          ? 'Cost basis unknown. Proceeds are added to Coins.'
           : 'Cost: ' +
               gp(holding.cost) +
-              ' GP/item. Proceeds are added to Owned Coins.',
+              ' GP/item. Proceeds are added to Coins.',
       ),
     );
     openDialog({
