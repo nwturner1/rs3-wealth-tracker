@@ -1,9 +1,14 @@
 import {
+  createReturnDetails,
+  updateReturnDetails,
+} from '../components/position-returns.js';
+import {
   cachedTrades,
   fixedItemPrice,
   isInvested,
   isLivePricedItem,
   marketValuation,
+  saleAmounts,
 } from '../../domain/portfolio.js';
 
 export function createHoldingsView({
@@ -40,45 +45,59 @@ export function createHoldingsView({
     );
   }
   function editorPriceDetail(holding) {
-    const costDetail =
-      holding.cost == null || holding.id === 995
-        ? ''
-        : ` · Cost basis: ${gp(holding.cost)} GP/item` +
-          (holding.unit === null
-            ? ''
-            : ` · Price vs cost: ${gp(holding.unit - holding.cost)} GP/item`);
     const fixed = fixedItemPrice(holding.id, getState().game?.id ?? 'rs3');
-    if (fixed !== null)
-      return 'Fixed price: ' + gp(fixed) + ' GP/item' + costDetail;
+    if (fixed !== null) return 'Fixed price: ' + gp(fixed) + ' GP/item';
     if (!holding.automatic)
-      return (
-        (holding.id === 995 ? '1 GP per coin' : 'Manual price') + costDetail
-      );
+      return holding.id === 995 ? '1 GP per coin' : 'Manual price';
     if (!isLivePricedItem(holding.id, getState().game?.id ?? 'rs3'))
       return (
         (holding.unit === null
           ? 'Price unavailable'
           : 'Saved price: ' + gp(holding.unit) + ' GP') +
-        ' · Wiki pricing unavailable' +
-        costDetail
+        ' · Wiki pricing unavailable'
       );
     const saved = holding.unit
       ? 'Saved price: ' + gp(holding.unit) + ' GP'
       : 'No saved price';
     const issue = holdingQuoteIssue(holding);
-    if (issue) return saved + ' · ' + issue + costDetail;
+    if (issue) return saved + ' · ' + issue;
     if (holding.tradeTime)
       return (
         new Date(holding.tradeTime * 1000).toLocaleString() +
         ' · ' +
-        (holding.method || 'Market quote') +
-        costDetail
+        (holding.method || 'Market quote')
       );
-    return (
-      (holding.unit
-        ? saved + ' · waiting for a Wiki quote'
-        : 'Waiting for a Wiki trade price') + costDetail
+    return holding.unit
+      ? saved + ' · waiting for a Wiki quote'
+      : 'Waiting for a Wiki trade price';
+  }
+  function updateHoldingPerformance(row, holding) {
+    const panel = row.querySelector('.holding-performance');
+    if (!panel) return;
+    const known = holding.cost != null;
+    panel.hidden = !known;
+    panel.querySelector('.net-returns').hidden = !known;
+    const profit =
+      holding.unit === null || !known
+        ? null
+        : (saleAmounts({
+            game: getState().game.id,
+            id: holding.id,
+            price: holding.unit,
+            quantity: 1,
+          }).net -
+            holding.cost) *
+          holding.quantity;
+    const totalCost = known ? holding.cost * holding.quantity : 0;
+    updateReturnDetails(
+      panel.querySelector('.net-returns'),
+      profit,
+      profit !== null && totalCost > 0 ? (profit / totalCost) * 100 : null,
+      gp,
     );
+    panel.querySelector('.holding-cost').textContent = known
+      ? 'Cost basis: ' + gp(holding.cost) + ' GP/item'
+      : '';
   }
   function renderHoldingQuoteStatus() {
     const { holdings, game } = getState();
@@ -88,6 +107,7 @@ export function createHoldingsView({
       );
       if (detail) {
         updateQuoteDetails(detail.parentElement, holding);
+        updateHoldingPerformance(detail.parentElement, holding);
         detail.textContent = editorPriceDetail(holding);
         detail.classList.toggle('has-issue', !!holdingQuoteIssue(holding));
       }
@@ -131,6 +151,21 @@ export function createHoldingsView({
         fixedItemPrice(holding.id, getState().game?.id ?? 'rs3') === null
       )
         row.append(quoteDetails(holding));
+      if (row.dataset.activityKey) {
+        const performance = document.createElement('div'),
+          cost = document.createElement('small');
+        performance.className = 'holding-performance';
+        cost.className = 'holding-cost';
+        performance.append(
+          createReturnDetails(
+            ['Est. net profit / loss', 'Net ROI'],
+            'Estimated for the full holding at its valuation price, after GE tax',
+          ),
+          cost,
+        );
+        row.append(performance);
+        updateHoldingPerformance(row, holding);
+      }
       const detail = document.createElement('small');
       detail.className = 'holding-price-note muted';
       detail.textContent = editorPriceDetail(holding);

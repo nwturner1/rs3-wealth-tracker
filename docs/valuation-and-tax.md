@@ -6,6 +6,10 @@ Quotes older than seven days are labelled stale. Saved prices and unavailable pr
 
 Recorded GE sales deduct 2% per item, rounded down before multiplying by quantity. Prices below 50 GP incur no tax. RS3 tax is uncapped and bonds are exempt. OSRS tax is capped at 5,000,000 GP per item, with the Wiki's exempt item list encoded by tradeable item ID, including all four energy-potion doses. The existing sale dialog offers tax-free direct player trades and shows gross proceeds, tax and net proceeds.
 
+Expanded Active Flips show estimated net margin per item and net ROI from the latest instant-buy (resale) and instant-sell (purchase) quotes. Net margin is the instant-buy price less the applicable per-item GE tax and the instant-sell price. Net ROI divides this margin by the instant-sell price. These use the same game-specific tax rounding, cap and exemptions as recorded GE sales. Both metrics are unavailable when either quote is missing; stale quotes retain their existing labels.
+
+Expanded Long-term Holdings show estimated net profit/loss for the full quantity, net ROI and cost basis independently of quote-quality warnings. Profit uses the holding's current valuation price, less per-item GE tax and cost basis, multiplied by quantity. ROI divides profit by total cost. Missing cost hides both metrics and cost details. Missing price makes both metrics unavailable; zero cost leaves profit available and ROI unavailable. Manual valuations remain the reference for manually priced items. Collapsed cards retain their compact layout.
+
 New sales store their tax and channel. Cash credits, realized profit and ROI use net proceeds. Undo reverses the exact credited amount. Historical records without tax retain their original proceeds and are never recalculated. Existing backups remain readable and new backups retain the optional sale fields.
 
 Sales history filters use inclusive local calendar dates. Total received includes all visible sales. Profit/loss and overall ROI include only sales with a known cost basis. ROI is unavailable when the corresponding cost is zero or unknown. Deleting a sales-history record does not change holdings or Coins.

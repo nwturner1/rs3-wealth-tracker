@@ -289,7 +289,7 @@ test('Market Activity includes valid quotes below 1,000 GP', async ({
   );
 });
 
-test('flip and holding cards expand their saved quotes newest first and collapse again', async ({
+test('expanded cards integrate quote times and show net flip returns without duplicates', async ({
   page,
 }) => {
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
@@ -297,58 +297,90 @@ test('flip and holding cards expand their saved quotes newest first and collapse
   const flip = page
     .locator('#flipEditor .flip-row')
     .filter({ hasText: 'Santa hat' });
+  await expect(flip.locator('.quote-details time').first()).toBeHidden();
+  await expect(flip.locator('.net-returns')).toBeHidden();
   await flip.locator('.position-summary').click();
-  const flipActivity = flip.getByRole('region', {
-    name: 'Recent trades for Santa hat',
-    exact: true,
-  });
-  await expect(flipActivity).toBeVisible();
-  const flipTrades = flipActivity.locator('.item-market-trade');
-  await expect(flipTrades).toHaveCount(2);
-  expect(
-    await flipTrades.evaluateAll((rows) =>
-      rows.map((row) => row.dataset.tradeSide),
-    ),
-  ).toEqual(['Instant buy', 'Instant sell']);
-  await expect(
-    flipTrades.nth(0).locator('[title="2,000 GP per item"]'),
-  ).toBeVisible();
-  await expect(
-    flipTrades.nth(1).locator('[title="1,800 GP per item"]'),
-  ).toBeVisible();
-  const flipTimes = await flipTrades
-    .locator('time')
-    .evaluateAll((times) => times.map((time) => Date.parse(time.dateTime)));
-  expect(flipTimes[0]).toBeGreaterThan(flipTimes[1]);
+  await expect(flip.locator('.quote-details time')).toHaveCount(2);
+  await expect(flip.locator('.quote-details time').first()).toBeVisible();
+  await expect(flip.locator('.net-returns')).toContainText('Net margin / item');
+  await expect(flip.locator('.net-returns')).toContainText('Net ROI');
+  await expect(flip.locator('.net-returns')).toContainText('160 GP');
+  await expect(flip.locator('.net-returns')).toContainText('8.89%');
+  await expect(flip.locator('.net-returns [data-result="gain"]')).toHaveCount(
+    2,
+  );
+  await expect(flip.locator('.item-market-trade')).toHaveCount(0);
+  await expect(flip.locator('.item-market-activity')).toBeEmpty();
+  await expect(flip.locator('.item-market-activity')).toBeHidden();
   await flip.locator('.position-summary').click();
-  await expect(flipActivity).toBeHidden();
-
+  await expect(flip.locator('.quote-details time').first()).toBeHidden();
   await page
     .getByRole('button', { name: 'Long-term Holdings', exact: true })
     .click();
   const holding = page
     .locator('#holdingsList .holding')
     .filter({ hasText: 'Test hat' });
+  await expect(holding.locator('.quote-details')).toBeHidden();
   await holding.locator('.position-summary').click();
-  const holdingActivity = holding.getByRole('region', {
-    name: 'Recent trades for Test hat',
-    exact: true,
-  });
-  await expect(holdingActivity).toBeVisible();
-  const holdingTrades = holdingActivity.locator('.item-market-trade');
-  await expect(holdingTrades).toHaveCount(2);
-  expect(
-    await holdingTrades.evaluateAll((rows) =>
-      rows.map((row) => row.dataset.tradeSide),
-    ),
-  ).toEqual(['Instant buy', 'Instant sell']);
-  await expect(
-    holdingTrades.nth(0).locator('[title="1,400 GP per item"]'),
-  ).toBeVisible();
-  await expect(
-    holdingTrades.nth(1).locator('[title="1,200 GP per item"]'),
-  ).toBeVisible();
+  await expect(holding.locator('.quote-details time').first()).toBeVisible();
+  await expect(holding.locator('.quote-details')).toContainText('1,400 GP');
+  await expect(holding.locator('.item-market-trade')).toHaveCount(0);
+  await expect(holding.locator('.item-market-activity')).toBeEmpty();
+  await expect(holding.locator('.item-market-activity')).toBeHidden();
 });
+
+for (const scenario of [
+  { high: 1600, low: 2000, margin: '-432 GP', roi: '-21.60%', result: 'loss' },
+  { high: 2000, low: 1960, margin: '0 GP', roi: '0.00%', result: 'neutral' },
+  { high: 2000, low: 2000, margin: '-40 GP', roi: '-2.00%', result: 'loss' },
+  {
+    high: 2000,
+    low: null,
+    margin: 'Unavailable',
+    roi: 'Unavailable',
+    result: 'neutral',
+  },
+]) {
+  test(`net flip returns handle ${scenario.result} with buy ${scenario.high} and sell ${scenario.low}`, async ({
+    page,
+  }) => {
+    await page.route('https://prices.runescape.wiki/**/latest', (route) => {
+      const time = Math.floor(Date.now() / 1000);
+      return route.fulfill({
+        json: {
+          data: {
+            1050: {
+              high: scenario.high,
+              highTime: time,
+              low: scenario.low,
+              lowTime: time,
+            },
+          },
+        },
+      });
+    });
+    await page.evaluate(() => localStorage.removeItem('rs3-market'));
+    await page.reload();
+    await page.waitForFunction(
+      () => document.documentElement.dataset.refreshing === 'false',
+    );
+    await nav(page)
+      .getByRole('button', { name: 'Trading', exact: true })
+      .click();
+    await page
+      .getByRole('button', { name: 'Active Flips', exact: true })
+      .click();
+    const flip = page
+      .locator('#flipEditor .flip-row')
+      .filter({ hasText: 'Santa hat' });
+    await flip.locator('.position-summary').click();
+    const values = flip.locator('.net-returns dd');
+    await expect(values).toHaveText([scenario.margin, scenario.roi]);
+    await expect(
+      flip.locator(`.net-returns [data-result="${scenario.result}"]`),
+    ).toHaveCount(2);
+  });
+}
 
 test('only one item card expands and its existing controls do not toggle activity', async ({
   page,
@@ -417,7 +449,7 @@ test('only one item card expands and its existing controls do not toggle activit
     'aria-expanded',
     'true',
   );
-  await expect(updatedHolding.locator('.item-market-trade')).toHaveCount(2);
+  await expect(updatedHolding.locator('.quote-details time')).toHaveCount(2);
 });
 
 test('Coins and RS3 Spirit Shards have no expandable market activity', async ({
@@ -479,7 +511,7 @@ test('expanded item activity fits mobile, tablet and desktop widths', async ({
         .getAttribute('aria-expanded')) !== 'true'
     )
       await holding.locator('.position-summary').click();
-    const panel = holding.locator('.item-market-activity'),
+    const panel = holding.locator('.quote-details'),
       bounds = await panel.boundingBox();
     await expect(panel).toBeVisible();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
@@ -969,3 +1001,172 @@ test('Trading remembers each selected sub-tab after navigating away and reloadin
     ).toHaveAttribute('aria-pressed', 'true');
   }
 });
+
+test('expanded holdings show after-tax performance and cost basis independently of quote issues', async ({
+  page,
+}) => {
+  await openHoldings(page);
+  const holding = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Test hat' });
+  await expect(holding.locator('.holding-performance')).toBeHidden();
+  await holding.locator('.position-summary').click();
+  await expect(holding.locator('.holding-performance')).toContainText('54 GP');
+  await expect(holding.locator('.holding-performance')).toContainText('22.50%');
+  await expect(holding.locator('.holding-cost')).toHaveText(
+    'Cost basis: 80 GP/item',
+  );
+  await expect(
+    holding.locator('.holding-performance [data-result="gain"]'),
+  ).toHaveCount(2);
+});
+test('equivalent last item cards have consistent vertical padding', async ({
+  page,
+}) => {
+  await page.route('https://prices.runescape.wiki/**/latest', (route) => {
+    const time = Math.floor(Date.now() / 1000);
+    return route.fulfill({
+      json: {
+        data: Object.fromEntries(
+          [1044, 1050, 561].map((id) => [
+            id,
+            { high: 1400, highTime: time, low: 1200, lowTime: time },
+          ]),
+        ),
+      },
+    });
+  });
+  await page.evaluate(() => localStorage.removeItem('rs3-market'));
+
+  await page.evaluate(() => {
+    window.testStorage.setItem(
+      'rs3-flips',
+      JSON.stringify(
+        [1044, 1050, 561].map((id) => ({
+          id,
+          name: 'Test item',
+          quantity: 1,
+          buy: null,
+          target: null,
+        })),
+      ),
+    );
+    window.testStorage.setItem(
+      'rs3-holdings',
+      JSON.stringify(
+        [1044, 1050, 561].map((id) => ({
+          id,
+          name: 'Test item',
+          category: 4,
+          quantity: 1,
+          unit: 100,
+          automatic: false,
+        })),
+      ),
+    );
+  });
+  await page.reload();
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  for (const [tab, selector] of [
+    ['Active Flips', '#flipEditor'],
+    ['Long-term Holdings', '#holdingsList'],
+  ]) {
+    await page.getByRole('button', { name: tab, exact: true }).click();
+    const metrics = await page
+      .locator(`${selector} .position-row`)
+      .filter({ hasText: 'Test item' })
+      .evaluateAll((rows) =>
+        rows.map((row) => {
+          const style = getComputedStyle(row),
+            bounds = row.getBoundingClientRect();
+          return {
+            height: bounds.height,
+            top: style.paddingTop,
+            bottom: style.paddingBottom,
+            border: style.borderBottomWidth,
+            margin: style.marginBottom,
+          };
+        }),
+      );
+
+    expect(metrics.at(-1).top).toBe(metrics[0].top);
+    expect(metrics.at(-1).bottom).toBe(metrics[0].bottom);
+    const footerGap = await page.evaluate((selector) => {
+      const list = document.querySelector(selector).getBoundingClientRect();
+      return (
+        document.getElementById('priceFooter').getBoundingClientRect().top -
+        list.bottom
+      );
+    }, selector);
+    expect(footerGap).toBeLessThanOrEqual(1);
+
+    expect(
+      Math.abs(metrics.at(-1).height - metrics[0].height),
+    ).toBeLessThanOrEqual(1);
+  }
+});
+
+for (const scenario of [
+  { cost: 120, unit: 100, profit: '-66 GP', roi: '-18.33%', result: 'loss' },
+  { cost: 98, unit: 100, profit: '0 GP', roi: '0.00%', result: 'neutral' },
+  { cost: 0, unit: 100, profit: '294 GP', roi: 'Unavailable', result: 'gain' },
+  {
+    cost: null,
+    unit: 100,
+    profit: 'Unavailable',
+    roi: 'Unavailable',
+    result: 'neutral',
+  },
+  {
+    cost: 80,
+    unit: null,
+    profit: 'Unavailable',
+    roi: 'Unavailable',
+    result: 'neutral',
+  },
+]) {
+  test(`holding performance handles cost ${scenario.cost} and valuation ${scenario.unit}`, async ({
+    page,
+  }) => {
+    await page.evaluate(({ cost, unit }) => {
+      const items = JSON.parse(window.testStorage.getItem('rs3-holdings'));
+      Object.assign(items[0], { cost, unit, automatic: unit === null });
+      if (unit === null) localStorage.removeItem('rs3-market');
+      window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
+    }, scenario);
+    if (scenario.unit === null) {
+      await page.route('https://prices.runescape.wiki/**/latest', (route) =>
+        route.fulfill({ json: { data: {} } }),
+      );
+    }
+    await page.reload();
+    await openHoldings(page);
+    const holding = page
+      .locator('#holdingsList .holding')
+      .filter({ hasText: 'Test hat' });
+    await holding.locator('.position-summary').click();
+    if (scenario.cost === null) {
+      await expect(
+        holding.locator('.holding-performance .net-returns'),
+      ).toBeHidden();
+      await expect(holding.locator('.holding-performance')).toBeHidden();
+      await expect(holding.locator('.holding-cost')).toBeEmpty();
+    } else {
+      await expect(
+        holding.locator('.holding-performance .net-returns'),
+      ).toBeVisible();
+    }
+    await expect(holding.locator('.holding-performance dd')).toHaveText([
+      scenario.profit,
+      scenario.roi,
+    ]);
+    await expect(
+      holding.locator('.holding-performance dd').first(),
+    ).toHaveAttribute('data-result', scenario.result);
+    await expect(holding.locator('.holding-cost')).toHaveText(
+      scenario.cost === null ? '' : `Cost basis: ${scenario.cost} GP/item`,
+    );
+    await holding.locator('.position-summary').click();
+    await expect(holding.locator('.holding-performance')).toBeHidden();
+  });
+}

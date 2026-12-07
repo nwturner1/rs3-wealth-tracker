@@ -1,8 +1,13 @@
 import {
+  createReturnDetails,
+  updateReturnDetails,
+} from '../components/position-returns.js';
+import {
   MAX_QUOTE_AGE,
   cachedTrades,
   marketQuoteCounts,
   recentTrades,
+  saleAmounts,
 } from '../../domain/portfolio.js';
 
 export function createTradingView({
@@ -61,7 +66,11 @@ export function createTradingView({
         label = document.createElement('dt'),
         value = document.createElement('dd');
       label.textContent = side;
-      value.dataset.tradeSide = side;
+      const amount = document.createElement('span');
+      amount.dataset.tradeSide = side;
+      const time = document.createElement('time');
+      time.className = 'quote-time';
+      value.append(amount, time);
       cell.append(label, value);
       list.append(cell);
     }
@@ -80,6 +89,12 @@ export function createTradingView({
           ' GP' +
           (trade.time < Date.now() / 1000 - MAX_QUOTE_AGE ? ' · stale' : '')
         : 'Unavailable';
+      const time = price.parentElement.querySelector('time');
+      time.textContent = trade
+        ? tradeTimeFormat.format(new Date(trade.time * 1000))
+        : '';
+      if (trade) time.dateTime = new Date(trade.time * 1000).toISOString();
+      else time.removeAttribute('datetime');
       price.title = trade
         ? trade.unit.toLocaleString('en-US') +
           ' GP · ' +
@@ -87,6 +102,26 @@ export function createTradingView({
         : '';
     }
   }
+  function updateNetReturns(row, trades, item) {
+    const buy = trades.find((trade) => trade.side === 'Instant buy')?.unit;
+    const sell = trades.find((trade) => trade.side === 'Instant sell')?.unit;
+    const margin =
+      buy != null && sell > 0
+        ? saleAmounts({
+            game: getState().game.id,
+            id: item.id,
+            price: buy,
+            quantity: 1,
+          }).net - sell
+        : null;
+    updateReturnDetails(
+      row.querySelector('.net-returns'),
+      margin,
+      margin === null ? null : (margin / sell) * 100,
+      gp,
+    );
+  }
+
   function renderFlips() {
     const { flips } = getState();
     const box = $('flipEditor');
@@ -97,6 +132,11 @@ export function createTradingView({
     flips.forEach((flip, index) => {
       const row = positionRow(flip, index, 'flip');
       row.append(quoteDetails(flip));
+      const returns = createReturnDetails(
+        ['Net margin / item', 'Net ROI'],
+        'After GE tax; based on latest instant buy and instant sell prices',
+      );
+      row.append(returns);
       const note = document.createElement('small');
       note.className = 'holding-price-note';
       row.append(note);
@@ -119,6 +159,12 @@ export function createTradingView({
       note.textContent = valuationIssue(valuation);
       note.classList.toggle('has-issue', !!note.textContent);
       updateQuoteDetails(rows[index], flip);
+      const { market, game } = getState();
+      updateNetReturns(
+        rows[index],
+        cachedTrades(flip.id, market, game.id),
+        flip,
+      );
     });
   }
   function renderTrades() {

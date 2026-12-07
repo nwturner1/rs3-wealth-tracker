@@ -398,13 +398,12 @@ test('portfolio replacement clears all sale undo state', () => {
   assert.equal(elements.undoRemove.hidden, true);
 });
 
-test('cost basis is editable, displayed and survives portfolio reload/import', () => {
+test('cost basis is editable and survives portfolio reload/import', () => {
   const { context: c, inputs } = setup();
   c.holdings[0].cost = 80;
   const edited = c.editedHoldings();
   assert.equal(edited[0].cost, 80);
-  assert.match(c.editorPriceDetail(edited[0]), /80.*GP/);
-  assert.match(c.editorPriceDetail(edited[0]), /20.*GP/);
+  assert.equal(c.editorPriceDetail(edited[0]), 'Manual price');
   for (const cost of [0, 80]) {
     assert.equal(
       portfolio.readPortfolio(JSON.parse(JSON.stringify([hat({ cost })])))

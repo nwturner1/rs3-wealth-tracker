@@ -44,13 +44,15 @@ export function createItemRows({
 
   function renderItemActivity(panel, item) {
     panel.replaceChildren();
-    const trades = recentTrades([item.id], getMarket(), game.id);
-    if (!trades.length) {
-      const empty = emptyMessage('No recent market activity is available.');
-      empty.classList.add('item-activity-empty');
-      panel.append(empty);
-      return;
-    }
+    const seen = new Set();
+    const trades = recentTrades([item.id], getMarket(), game.id).filter(
+      (trade) => {
+        if (seen.has(trade.side)) return true;
+        seen.add(trade.side);
+        return false;
+      },
+    );
+    if (!trades.length) return;
     const list = document.createElement('ol');
     list.className = 'item-market-trades';
     for (const trade of trades) {

@@ -648,18 +648,21 @@ input[type='checkbox'] {
   flex-shrink: 0;
   font-size: 12px;
 }
-.quote-details {
+.quote-details,
+.net-returns {
   max-width: 300px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin: 8px 44px 0 38px;
 }
-.quote-details dt {
+.quote-details dt,
+.net-returns dt {
   font-size: 11px;
   color: var(--muted);
 }
-.quote-details dd {
+.quote-details dd,
+.net-returns dd {
   margin: 2px 0 0;
   font-size: 13px;
   font-weight: 600;
@@ -1229,8 +1232,8 @@ html.dialog-open {
 .item-market-trade .position-value {
   font-size: 12px;
 }
-.item-activity-empty {
-  margin: 4px 0;
+.item-market-activity:empty {
+  display: none;
 }
 .position-amount {
   display: block;
@@ -1408,6 +1411,9 @@ html.dialog-open {
   font-size: 11px;
   line-height: 1.5;
 }
+#trading:not([hidden]) ~ .price-footer {
+  margin-top: 0;
+}
 .price-footer p {
   margin: 0;
 }
@@ -1491,4 +1497,29 @@ html[data-input-method='pointer'] :is(button, summary, select):focus-visible {
 }
 #holdingsList .position-row:not(.activity-expanded) > .quote-details {
   display: none;
+}
+
+.quote-time {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.position-row:not(.activity-expanded) .quote-time,
+.position-row:not(.activity-expanded) > .net-returns {
+  display: none;
+}
+.net-returns {
+  margin-top: 10px;
+}
+
+.position-row:not(.activity-expanded) > .holding-performance {
+  display: none;
+}
+.holding-cost {
+  display: block;
+  margin: 4px 44px 0 38px;
+  color: var(--muted);
+  font-size: 11px;
 }
