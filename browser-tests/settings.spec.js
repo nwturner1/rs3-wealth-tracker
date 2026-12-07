@@ -1,4 +1,6 @@
-import { test, expect, openHoldings } from './fixtures.js';
+import { test, expect, openHoldings, editItem } from './fixtures.js';
+import { createHash } from 'node:crypto';
+import { backupEditSignature } from '../src/backup/format.js';
 
 const sale = { saleId: 'browser-sale', date: '2026-12-05T15:00:00.000Z', id: 1044, name: 'Test hat', category: 4, quantity: 1, price: 120, cost: 80 };
 
@@ -251,6 +253,42 @@ test('file autosave automatically adopts a valid external change on return and r
   await expect.poll(quantity).toBe(80);
 });
 
+test('file autosave recognizes a clean legacy zero-Coins comparison after upgrade', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'File handles require Chromium.');
+  await page.goto('/'); await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Enable test autosave', exact: true }).click();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Backup saved');
+  const text = await page.evaluate(async () => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
+    return (await handle.getFile()).text();
+  });
+  const legacyHash = createHash('sha256').update(backupEditSignature(text, { includeDefaultCoins: true })).digest('hex');
+  await page.evaluate(async editHash => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('rs3-preview-backup-settings', 1);
+      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction('settings', 'readwrite'), store = transaction.objectStore('settings');
+      const request = store.get('backup');
+      request.onsuccess = () => store.put({ ...request.result, editHash }, 'backup');
+      transaction.oncomplete = resolve; transaction.onabort = () => reject(transaction.error);
+    });
+    db.close();
+  }, legacyHash);
+  await page.reload();
+  await expect(page.locator('#autoBackupStatus')).toContainText('Autosave on');
+  await page.evaluate(async () => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
+    const backup = JSON.parse(await (await handle.getFile()).text());
+    backup.portfolios.rs3.holdings[0].quantity = 70;
+    const writer = await handle.createWritable(); await writer.write(JSON.stringify(backup)); await writer.close();
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect.poll(() => page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings'))[0].quantity)).toBe(70);
+  await expect(page.locator('#autoBackupStatus')).not.toContainText(/paused|could not/i);
+});
+
 test('desktop startup does not upload a snapshot-only change before a delayed OneDrive download arrives', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'File handles require Chromium.');
   await page.addInitScript(() => {
@@ -340,10 +378,9 @@ test('autosave leaves a backup changed outside the app untouched', async ({ page
     await writer.write(text); await writer.close();
   }, externalChange);
   await openHoldings(page);
-  await page.getByRole('button', { name: 'Add item', exact: true }).click();
-  await page.getByLabel('Search RuneScape items').fill('995');
-  await page.getByRole('button', { name: 'Add Coins to Invested', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Add item', exact: true }).click();
+  await editItem(page, 'Coins');
+  await page.getByRole('dialog').getByLabel('Quantity', { exact: true }).fill('1');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.locator('#autoBackupStatus')).toContainText('autosave paused');
   await navigation(page).getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Clear all items', exact: true })).toBeDisabled();

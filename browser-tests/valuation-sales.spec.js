@@ -35,17 +35,17 @@ test('cached repricing cannot persist an unsafe aggregate total', async ({ page 
   await page.route('https://**/*latest*', route => route.abort());
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
-  expect((await holdings(page)).map(item => item.unit)).toEqual([1, 1]);
+  expect((await holdings(page)).map(item => item.unit)).toEqual([1, 1, 1]);
 });
 
 test('midpoint, manual override and unknown prices persist; missing refresh retains saved prices', async ({ page }) => {
-  expect((await holdings(page)).map(item => item.unit)).toEqual([120, 75, null]);
+  expect((await holdings(page)).map(item => item.unit)).toEqual([120, 75, null, 1]);
   await openHoldings(page);
   await expect(page.locator('#holdingsList')).toContainText('Price unavailable');
   await page.route('https://**/*latest*', route => route.fulfill({ json: { data: {} } }));
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
-  expect((await holdings(page)).map(item => item.unit)).toEqual([120, 75, null]);
+  expect((await holdings(page)).map(item => item.unit)).toEqual([120, 75, null, 1]);
   await openHoldings(page);
   await expect(page.locator('#holdingsList')).toContainText(/saved|unavailable/i);
 });

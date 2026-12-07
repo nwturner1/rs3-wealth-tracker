@@ -59,9 +59,9 @@ export function createItemRows({ game, gp, itemLabel, editPosition, saleDialog, 
     const entries = [{ label: 'Edit', ariaLabel: 'Edit ' + item.name, run: () => editPosition(type, index) }];
     if (type === 'holding') {
       if (item.id !== 995) entries.push({ label: 'Record sale', ariaLabel: 'Record sale of ' + item.name, run: () => saleDialog(index) });
-      entries.push({ label: 'Move to ' + (isInvested(item) ? 'Owned' : 'Invested'), run: () => { moveHolding(index); positionFocus(type, index, item)()?.focus(); } });
+      if (item.id !== 995) entries.push({ label: 'Move to ' + (isInvested(item) ? 'Owned' : 'Invested'), run: () => { moveHolding(index); positionFocus(type, index, item)()?.focus(); } });
     }
-    entries.push({ label: 'Remove', ariaLabel: 'Remove ' + item.name, danger: true, run: () => {
+    if (item.id !== 995) entries.push({ label: 'Remove', ariaLabel: 'Remove ' + item.name, danger: true, run: () => {
       if (type === 'flip') removeFlip(index); else removeItem(index);
       positionFocus(type, index, item)()?.focus();
     } });

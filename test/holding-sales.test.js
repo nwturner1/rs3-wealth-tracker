@@ -65,11 +65,11 @@ function setup(items = [hat()], answers = ['120']) {
 test('adding a holding works with optional cost, including zero', () => {
   const { context: c, storage } = setup([]);
   c.addItem({ id: 1044, name: 'Hat' }, true, 0);
-  assert.equal(c.holdings.length, 1);
+  assert.equal(c.holdings.length, 2);
   assert.equal(c.holdings[0].cost, 0);
   c.addItem({ id: 1050, name: 'Santa' }, false);
-  assert.equal(c.holdings.length, 2);
-  assert.equal(JSON.parse(storage.get(PORTFOLIO_KEY)).portfolios.rs3.holdings.length, 2);
+  assert.equal(c.holdings.length, 3);
+  assert.equal(JSON.parse(storage.get(PORTFOLIO_KEY)).portfolios.rs3.holdings.length, 3);
 });
 
 test('storage failure preserves a sale proposal, undo stack and backup queue, and undo can retry', () => {
@@ -143,14 +143,15 @@ test('consecutive sales and removals undo individually in reverse order', () => 
   assert.equal(elements.undoRemove.hidden, true);
 });
 
-test('sale undo removes newly created cash and leaves legacy balances intact', () => {
+test('sale undo restores the default Coins balance and leaves legacy balances intact', () => {
   const { context: c, undo } = setup();
   c.balances = [{ name: 'GE trading capital', category: 5, quantity: 1, unit: 90 }];
   c.sellHolding(0);
   assert.equal(c.total(), 354);
   undo();
-  assert.equal(c.holdings.length, 1);
+  assert.equal(c.holdings.length, 2);
   assert.equal(c.holdings[0].id, 1044);
+  assert.equal(c.holdings.find(item => item.id === 995).quantity, 0);
   assert.equal(c.balances[0].unit, 90);
 });
 
@@ -158,7 +159,7 @@ test('cancelled, invalid and overflowing sales leave the portfolio unchanged', (
   for (const answer of [null, '', 'abc', '-1', '1.5', '9007199254740992', '9007199254740991']) {
     const { context: c, storage, elements } = setup([hat()], [answer]);
     c.sellHolding(0);
-    assert.equal(c.holdings.length, 1, String(answer));
+    assert.equal(c.holdings.length, 2, String(answer));
     assert.equal(c.holdings[0].quantity, 3);
     assert.equal(storage.size, 0);
     assert.equal(elements.undoRemove.hidden, true);
@@ -174,7 +175,7 @@ test('cancelled, invalid and overflowing sales leave the portfolio unchanged', (
 test('zero-price sales work but zero-quantity holdings cannot be sold', () => {
   const { context: c, undo } = setup([hat()], ['0']);
   c.sellHolding(0);
-  assert.equal(c.holdings.length, 0);
+  assert.deepEqual(c.holdings, [coins(0)]);
   undo();
   assert.equal(c.holdings[0].quantity, 3);
   const empty = setup([hat({ quantity: 0 })]);
@@ -249,7 +250,7 @@ test('undo refuses duplicate restored holdings and overflowing totals without sp
   assert.equal(duplicate.elements.undoRemove.hidden, false);
   const overflow = setup([hat({ quantity: 1, unit: Number.MAX_SAFE_INTEGER })], ['0']);
   overflow.context.sellHolding(0);
-  overflow.context.holdings.push(coins(1));
+  overflow.context.holdings.find(item => item.id === 995).quantity = 1;
   overflow.context.renderEditor();
   overflow.undo();
   assert.equal(overflow.context.holdings.length, 1);

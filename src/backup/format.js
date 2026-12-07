@@ -1,3 +1,5 @@
+import { isInvested } from '../domain/portfolio.js';
+
 export function backupPortfolios(backup){
   if(!backup||typeof backup!=='object'||Array.isArray(backup))throw Error('Invalid backup');
   const source=Object.hasOwn(backup,'portfolios')?backup.portfolios:{[backup.game??'rs3']:backup};
@@ -14,14 +16,14 @@ export function backupPortfolios(backup){
 }
 
 // Compare user data independently of automatic prices and generated wealth snapshots.
-export function backupEditSignature(text){
+export function backupEditSignature(text,{includeDefaultCoins=false}={}){
   if(text===null)return null;
   const portfolios=backupPortfolios(JSON.parse(text));
   const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'
     ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
   const comparable=Object.fromEntries(Object.entries(portfolios).map(([game,portfolio])=>{
     const {history,...data}=portfolio;
-    return [game,{...data,holdings:data.holdings.map(item=>{
+    return [game,{...data,holdings:data.holdings.filter(item=>includeDefaultCoins||item.id!==995||item.quantity!==0||isInvested(item)).map(item=>{
       if(!item.automatic)return item;
       const {unit,tradeTime,method,...holding}=item;
       return holding;

@@ -16,6 +16,7 @@ export function createPortfolioActions({ game, getPortfolio, getMarket, commit, 
       ...(quote?.time ? { tradeTime: quote.time, method: quote.method } : {}) };
   }
   function addItem(item, invested, buyPrice = null, details = {}) {
+    if (item.id === 995) throw Error('Coins is included automatically. Edit its balance in Long-term Holdings.');
     if (hasHolding(getPortfolio().holdings, item.id, invested)) throw Error(item.name + ' is already tracked in this section');
     if (buyPrice !== null && (!Number.isSafeInteger(buyPrice) || buyPrice < 0)) throw Error('Use nonnegative whole GP for cost per item');
     const holding = { ...createHolding(item, invested, buyPrice), ...details };
@@ -29,6 +30,7 @@ export function createPortfolioActions({ game, getPortfolio, getMarket, commit, 
   function moveHolding(index) {
     const copy = editedHoldings(), item = copy[index];
     if (!item) throw Error('Holding unavailable');
+    if (item.id === 995) throw Error('Coins cannot be moved. Edit its balance instead.');
     const invested = !isInvested(item), destination = invested ? 'Invested' : 'Owned';
     if (hasHolding(copy, item.id, invested)) throw Error(item.name + ' is already in ' + destination + '. Edit the two quantities to reallocate it.');
     if (invested) { item.ownedCategory = item.category; item.category = INVESTMENTS; }
@@ -39,6 +41,7 @@ export function createPortfolioActions({ game, getPortfolio, getMarket, commit, 
   function removeItem(index) {
     const copy = editedHoldings(), item = copy[index];
     if (!item) throw Error('Holding unavailable');
+    if (item.id === 995) throw Error('Coins cannot be removed. Set its balance to zero instead.');
     copy.splice(index, 1); commit({ holdings: copy });
     undoHistory.push({ item, index, isSell: false });
     return item;

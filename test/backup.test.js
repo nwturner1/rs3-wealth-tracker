@@ -30,6 +30,17 @@ test('shared backup writes are enabled only for the published tracker', () => {
   for (const url of previews) assert.equal(usesSharedBackup(new URL(url)), false, url);
 });
 
+test('default zero-balance Coins do not create unsynced edits, while balance changes do', () => {
+  const backup = { portfolios: { rs3: { holdings: [], sales: [] } } };
+  const signature = value => backupEditSignature(JSON.stringify(value));
+  const updated = structuredClone(backup);
+  updated.portfolios.rs3.holdings.push({ id: 995, name: 'Coins', category: 3, quantity: 0, unit: 1, automatic: false });
+  assert.equal(signature(backup), signature(updated));
+  assert.notEqual(backupEditSignature(JSON.stringify(updated), { includeDefaultCoins: true }), signature(updated));
+  updated.portfolios.rs3.holdings[0].quantity = 1;
+  assert.notEqual(signature(backup), signature(updated));
+});
+
 test('Restore shares the backup folder ID and only reads the selected file', async () => {
   const file = { name: 'rs3-portfolio-backup.json' };
   const selected = await pickBackupFile(async options => {

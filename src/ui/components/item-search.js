@@ -13,7 +13,7 @@ export function createItemSearch({ $, getState, itemCatalog, addToInvestments, e
     try {
       const items = await itemCatalog();
       if (!input.isConnected || input.value.trim() !== query) return;
-      const matches = items.filter(x => (!isFlip || x.id !== 995) && (isId ? x.id === Number(query) : normalize(x.name).includes(term))).sort((a, b) => Number(normalize(b.name) === term) - Number(normalize(a.name) === term) || a.name.localeCompare(b.name));
+      const matches = items.filter(x => x.id !== 995 && (isId ? x.id === Number(query) : normalize(x.name).includes(term))).sort((a, b) => Number(normalize(b.name) === term) - Number(normalize(a.name) === term) || a.name.localeCompare(b.name));
       const { holdings, flips } = getState();
       const tracked = isFlip ? flips : holdings;
       const invested = addToInvestments();

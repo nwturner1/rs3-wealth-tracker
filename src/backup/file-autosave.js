@@ -98,7 +98,11 @@ export function setupBackupAutosave({serialize,restore,previewFile,canAutoRestor
     }
     let clean=data===null;
     const currentEditHash=await editHash(data);
-    if(link.editHash)clean=currentEditHash===link.editHash;
+    if(link.editHash){
+      clean=currentEditHash===link.editHash;
+      // Older links included the zero-balance Coins row in their edit hash.
+      if(!clean&&data!==null)clean=await checksum(backupEditSignature(data,{includeDefaultCoins:true}))===link.editHash;
+    }
     else if(hash&&startupText!==null&&await checksum(startupText)===hash)clean=sameBackupEdits(data,startupText);
     if(existingHash!==hash&&existing!==''){
       if(!clean||!sameBackupEdits(serialize(),beforeRead)){changedOnDisk();return;}

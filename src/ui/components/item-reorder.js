@@ -67,7 +67,7 @@ export function createItemReorder({ reorderItems }) {
       const others = siblings.filter(item => item !== row);
       let slot = others.findIndex(item => {
         const bounds = layout.get(item);
-        return pointerY < bounds.top + (bounds.top < layout.get(row).top ? bounds.height / 2 : 0);
+        return pointerY < bounds.top + (bounds.top < layout.get(row).top ? bounds.height : 0);
       });
       if (slot < 0) slot = others.length;
       projected = [...others]; projected.splice(slot, 0, row);

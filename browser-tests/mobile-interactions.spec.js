@@ -78,6 +78,26 @@ test('switching Trading tabs retains the loaded holding images', async ({ page }
 });
 
 for (const [view, list, key] of [['Long-term Holdings', '#holdingsList', 'rs3-holdings'], ['Active Flips', '#flipEditor', 'rs3-flips']]) {
+  test(`dragging ${view} upward moves the previous card as soon as the pointer enters it`, async ({ page, isMobile }) => {
+    await openHoldings(page); await page.getByRole('button', { name: view, exact: true }).click();
+    const above = page.locator(list + ' .holding').nth(0), row = page.locator(list + ' .holding').nth(1);
+    const start = await row.boundingBox(), target = await above.boundingBox();
+    const x = start.x + 16, y = start.y + 12, endY = target.y + target.height - 1;
+    if (isMobile) {
+      await touch(row, 'touchstart', x, y); await expect(row).toHaveClass(/reorder-pressed/);
+      await touch(row, 'touchmove', x, endY);
+    } else {
+      await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, endY, { steps: 3 });
+    }
+    await expect.poll(() => above.evaluate(element => {
+      const transform = getComputedStyle(element).transform;
+      return transform === 'none' ? 0 : new DOMMatrix(transform).m42;
+    })).toBeGreaterThan(0);
+    if (isMobile) await touch(row, 'touchend', x, endY); else await page.mouse.up();
+    expect(await page.evaluate(key => JSON.parse(window.testStorage.getItem(key)).map(item => item.id), key))
+      .toEqual(key === 'rs3-holdings' ? [1050, 1044, 1057, 995] : [1050, 1044, 1057]);
+  });
+
   test(`dragging ${view} saves the dropped order across navigation and reload`, async ({ page, isMobile, browserName }) => {
     if (browserName === 'chromium') {
       await nav(page).getByRole('button', { name: 'Settings', exact: true }).click();
@@ -97,18 +117,20 @@ for (const [view, list, key] of [['Long-term Holdings', '#holdingsList', 'rs3-ho
       await page.mouse.move(x, y); await page.mouse.down();
       await page.mouse.move(x, endY, { steps: 8 }); await page.mouse.up();
     }
-    expect(await page.evaluate(key => JSON.parse(window.testStorage.getItem(key)).map(item => item.id), key)).toEqual([1050, 1057, 1044]);
+    const order = key === 'rs3-holdings' ? [1050, 1057, 995, 1044] : [1050, 1057, 1044];
+    const labels = key === 'rs3-holdings' ? ['Item 1', 'Item 2', 'Coins', 'Item 0'] : ['Item 1', 'Item 2', 'Item 0'];
+    expect(await page.evaluate(key => JSON.parse(window.testStorage.getItem(key)).map(item => item.id), key)).toEqual(order);
     if (browserName === 'chromium') {
       await expect.poll(() => page.evaluate(async key => {
         const handle = await (await navigator.storage.getDirectory()).getFileHandle('rs3-preview-backup.json');
         const backup = JSON.parse(await (await handle.getFile()).text());
         return backup.portfolios.rs3[key === 'rs3-holdings' ? 'holdings' : 'flips'].map(item => item.id);
-      }, key)).toEqual([1050, 1057, 1044]);
+      }, key)).toEqual(order);
     }
     await nav(page).getByRole('button', { name: 'Dashboard', exact: true }).click();
     await openHoldings(page); await page.getByRole('button', { name: view, exact: true }).click();
-    await expect(page.locator(list + ' .item-label')).toHaveText(['Item 1', 'Item 2', 'Item 0']);
+    await expect(page.locator(list + ' .item-label')).toHaveText(labels);
     await page.reload();
-    await expect(page.locator(list + ' .item-label')).toHaveText(['Item 1', 'Item 2', 'Item 0']);
+    await expect(page.locator(list + ' .item-label')).toHaveText(labels);
   });
 }

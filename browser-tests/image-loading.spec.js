@@ -22,7 +22,7 @@ test('item images load in every tab before the tab is opened', async ({ page }) 
   await page.goto('/');
   await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
   await expect(page.locator('#dashboard')).toBeVisible();
-  for (const [selector, count] of [['#holdingsList', 2], ['#flipEditor', 1], ['#recentTradeRows', 6], ['#salesRows', 1]]) {
+  for (const [selector, count] of [['#holdingsList', 3], ['#flipEditor', 1], ['#recentTradeRows', 6], ['#salesRows', 1]]) {
     const images = page.locator(selector + ' img');
     await expect(images).toHaveCount(count);
     await expect.poll(() => images.evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true);

@@ -15,7 +15,9 @@ Switch games using the button at the top. The app starts with an example portfol
 
 Use **Add item** or **Add flip** to search, select a result, and enter its details before adding it. A row's **⋯** menu lets you edit details, record a sale, move a holding, or remove it. Changes save immediately when confirmed. These shared dialogs appear as bottom sheets on phones and centered windows on larger screens. Expand a sale in History to inspect its costs and return. Its menu also lets you delete the record.
 
-Trading opens on **Market Activity**, followed by **Active Flips** and **Long-term Holdings**. Long-term Holdings shows one list with **Invested** and **Owned** labels. Use its dropdown to show all holdings or filter by either type. Add items or manage them through a row's actions. Quote freshness and the Wiki source appear together in the footer. History shows your current wealth above its chart. The trend appears once snapshots exist for more than one day.
+Trading opens on **Market Activity**, followed by **Active Flips** and **Long-term Holdings**. Long-term Holdings shows one list with **Invested** and **Owned** labels. Use its dropdown to show all holdings or filter by either type. Add items or manage them through a row's actions. Quote freshness and the Wiki source appear together in the footer. Market Activity uses compact GP values, with exact amounts in tooltips. Instant-buy and instant-sell quotes show exact GP values. History shows your current wealth above its chart. The trend appears once snapshots exist for more than one day.
+
+Every portfolio includes Coins. Edit its quantity in Long-term Holdings to set your balance. It cannot be removed or moved and does not appear in item search. Clearing a portfolio resets its balance to zero.
 
 Automatic prices use the latest buy/sell midpoint, falling back to a single quote or saved price. Manual prices stay under your control. Stale and unavailable values are identified. Recorded sales show GE tax and net proceeds, with a tax-free direct-trade option. Historical sales remain unchanged. See [valuation and tax rules](docs/valuation-and-tax.md).
 

@@ -30,6 +30,7 @@ const template=[
 
 export const isInvested=holding=>holding.category===INVESTMENTS;
 export const hasHolding=(items,id,invested)=>items.some(item=>item.id===id&&isInvested(item)===invested);
+export const defaultCoins=()=>({id:995,name:'Coins',category:3,quantity:0,unit:1,automatic:false});
 export function ownedCategory(id,game='rs3'){
   if(id===995)return 3;
   return game==='rs3'?(template.find(item=>item.id===id)?.category??OTHER_HOLDINGS):OTHER_HOLDINGS;

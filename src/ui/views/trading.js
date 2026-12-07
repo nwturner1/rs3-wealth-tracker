@@ -72,7 +72,7 @@ export function createTradingView({ $, gp, getState, unpricedPositions, actions,
       time.dateTime = date.toISOString(); time.textContent = tradeTimeFormat.format(date);
       description.append(report.side + ' · ', time);
       const quote = document.createElement('span'), price = document.createElement('strong'), unit = document.createElement('small');
-      price.className = 'position-value'; price.textContent = report.unit.toLocaleString('en-US') + ' GP'; price.title = report.unit.toLocaleString('en-US') + ' GP per item';
+      price.className = 'position-value'; price.textContent = gp(report.unit) + ' GP'; price.title = report.unit.toLocaleString('en-US') + ' GP per item';
       unit.className = 'muted'; unit.textContent = 'per item'; quote.className = 'quote-amount'; quote.append(price, unit);
       row.append(itemRow(names.get(report.id), description, quote)); box.append(row);
     }

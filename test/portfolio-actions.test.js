@@ -4,6 +4,16 @@ import { createPortfolioActions } from '../src/application/portfolio-actions.js'
 
 const hat = { id: 1044, name: 'Hat', category: 4, quantity: 3, unit: 100, cost: 80, automatic: false };
 
+test('Coins cannot be added, removed or moved through portfolio actions', () => {
+  const data = { holdings: [{ id: 995, name: 'Coins', category: 3, quantity: 10, unit: 1, automatic: false }], flips: [], sales: [] };
+  const actions = createPortfolioActions({ game: { id: 'rs3' }, getPortfolio: () => data, getMarket: () => null,
+    commit() { assert.fail('Unexpected commit'); } });
+  assert.throws(() => actions.addItem({ id: 995, name: 'Coins' }, true), /Coins/);
+  assert.throws(() => actions.removeItem(0), /Coins/);
+  assert.throws(() => actions.moveHolding(0), /Coins/);
+  assert.equal(actions.undoHistory.length, 0);
+});
+
 test('portfolio actions have no DOM dependency and commit before recording undo', () => {
   let data = { holdings: [hat], flips: [], sales: [] }, fail = true;
   const actions = createPortfolioActions({ game: { id: 'rs3' }, getPortfolio: () => data, getMarket: () => null,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPortfolioStore, PORTFOLIO_KEY, acquirePortfolioWriter } from '../src/storage/portfolio-store.js';
+import { createPortfolioStore, PORTFOLIO_KEY, acquirePortfolioWriter, validatePortfolioData, portfolioDefaults } from '../src/storage/portfolio-store.js';
 
 const portfolio = quantity => ({ holdings: [{ id: 995, name: 'Coins', category: 3, unit: 1, quantity, automatic: false }] });
 function fixture() {
@@ -12,6 +12,31 @@ function fixture() {
   } };
   return { values, writes, storage, fail: value => { fail = value; }, make: () => createPortfolioStore({ storage }) };
 }
+
+test('empty and imported portfolios receive Coins without replacing existing balances', () => {
+  for (const game of ['rs3', 'osrs']) {
+    const empty = validatePortfolioData({ holdings: [] }, game);
+    assert.deepEqual(empty.holdings, [{ id: 995, name: 'Coins', category: 3, quantity: 0, unit: 1, automatic: false }]);
+    const existing = validatePortfolioData(portfolio(123), game);
+    assert.equal(existing.holdings.length, 1); assert.equal(existing.holdings[0].quantity, 123);
+    const invested = validatePortfolioData({ holdings: [{ ...portfolio(55).holdings[0], category: 4 }] }, game);
+    assert.deepEqual(invested.holdings.map(item => [item.category, item.quantity]), [[4, 55], [3, 0]]);
+  }
+});
+
+test('existing records persist default Coins together once and retain old data if the write fails', () => {
+  const f = fixture();
+  const old = JSON.stringify({ version: 1, revision: 7, portfolios: {
+    rs3: { ...portfolioDefaults, holdings: [] }, osrs: { ...portfolioDefaults, holdings: [] }
+  } });
+  f.values.set(PORTFOLIO_KEY, old);
+  const store = f.make(); f.fail(true);
+  assert.throws(() => store.migrate(), /Storage full/); assert.equal(f.values.get(PORTFOLIO_KEY), old);
+  f.fail(false); store.migrate();
+  assert.deepEqual(f.writes, [PORTFOLIO_KEY]);
+  for (const game of ['rs3', 'osrs']) assert.equal(JSON.parse(f.values.get(PORTFOLIO_KEY)).portfolios[game].holdings[0].name, 'Coins');
+  store.migrate(); assert.equal(f.writes.length, 1);
+});
 
 test('both games commit in one versioned write and failed writes leave the snapshot unchanged', () => {
   const f = fixture(), store = f.make();

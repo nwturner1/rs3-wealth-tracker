@@ -40,17 +40,17 @@ test('one holdings list shows ownership indicators and filters without changing 
   await page.reload(); await openHoldings(page);
   const filter = page.getByRole('combobox', { name: 'Filter holdings', exact: true });
   await expect(filter).toHaveValue('all');
-  await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
-  await expect(page.locator('#holdingsList .holding-kind')).toHaveText(['Invested', 'Owned']);
+  await expect(page.locator('#holdingsList .holding')).toHaveCount(3);
+  await expect(page.locator('#holdingsList .holding-kind')).toHaveText(['Invested', 'Owned', 'Owned']);
   const before = await page.evaluate(() => window.testStorage.getItem('rs3-holdings'));
   await filter.selectOption('owned');
-  await expect(page.locator('#holdingsList .holding')).toHaveCount(1);
+  await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
   await expect(page.locator('#holdingsList')).toContainText('Owned hat');
   await filter.selectOption('invested');
   await expect(page.locator('#holdingsList .holding')).toHaveCount(1);
   await expect(page.locator('#holdingsList')).toContainText('Test hat');
   await filter.selectOption('all');
-  await expect(page.locator('#holdingsList .holding')).toHaveCount(2);
+  await expect(page.locator('#holdingsList .holding')).toHaveCount(3);
   expect(await page.evaluate(() => window.testStorage.getItem('rs3-holdings'))).toBe(before);
 });
 
@@ -73,8 +73,8 @@ test('reordering a filtered list preserves each holding and its ownership type',
   await page.locator('#holdingsList .holding').first().focus();
   await page.keyboard.press('ArrowDown');
   const items = await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings')));
-  expect(items.map(item => item.id)).toEqual([1058, 1057, 1044]);
-  expect(items.map(item => [item.quantity, item.category])).toEqual([[7, 0], [9, 4], [3, 4]]);
+  expect(items.map(item => item.id)).toEqual([1058, 1057, 1044, 995]);
+  expect(items.map(item => [item.quantity, item.category])).toEqual([[7, 0], [9, 4], [3, 4], [0, 3]]);
   await page.reload();
   await expect(page.getByRole('combobox', { name: 'Filter holdings', exact: true })).toHaveValue('invested');
   await expect(page.locator('#holdingsList .item-label')).toHaveText(['Other investment', 'Test hat']);
@@ -98,7 +98,8 @@ test('instant buy and sell prices retain exact comma-separated GP values', async
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
-  await expect(page.locator('#recentTradeRows')).toContainText('12,345,678 GP');
+  await expect(page.locator('#recentTradeRows')).toContainText('12.35M GP');
+  await expect(page.locator('#recentTradeRows [title="12,345,678 GP per item"]')).toHaveText('12.35M GP');
   await page.getByRole('button', { name: 'Active Flips', exact: true }).click();
   await expect(page.locator('#flipEditor [data-trade-side="Instant buy"]')).toHaveText('12,345,678 GP');
   await expect(page.locator('#flipEditor [data-trade-side="Instant sell"]')).toHaveText('12,000,123 GP');
@@ -177,25 +178,26 @@ test('Long-term Holdings edits the correct Owned or Invested position when IDs m
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
   await page.getByRole('button', { name: 'Long-term Holdings', exact: true }).click();
   await page.getByRole('combobox', { name: 'Filter holdings', exact: true }).selectOption('owned');
-  const row = page.locator('#holdingsList .holding').first();
+  const row = page.locator('#holdingsList .holding').filter({ has: page.getByRole('button', { name: 'Actions for Test hat', exact: true }) });
   await row.getByRole('button', { name: 'Actions for Test hat', exact: true }).click();
   await row.getByRole('button', { name: 'Edit Test hat', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Quantity', { exact: true }).fill('5');
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
-  expect(await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings')).map(item => item.quantity))).toEqual([3, 5]);
+  expect(await page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings')).map(item => item.quantity))).toEqual([3, 0, 5]);
   await expect(row.getByRole('button', { name: 'Actions for Test hat', exact: true })).toBeFocused();
 });
 
-test('removing the final long-term holding returns focus to a visible control', async ({ page }) => {
+test('removing the final non-cash holding returns focus to the permanent Coins row', async ({ page }) => {
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
   const tab = page.getByRole('button', { name: 'Long-term Holdings', exact: true });
   await tab.click();
   const row = page.locator('#holdingsList .holding');
   await row.getByRole('button', { name: 'Actions for Test hat', exact: true }).click();
   await row.getByRole('button', { name: 'Remove Test hat', exact: true }).click();
-  await expect(page.locator('#holdingsList')).toContainText('No holdings yet');
-  await expect(page.getByRole('button', { name: 'Add item', exact: true })).toBeFocused();
+  await expect(page.locator('#holdingsList .holding')).toHaveCount(1);
+  await expect(page.locator('#holdingsList')).toContainText('Coins');
+  await expect(page.getByRole('button', { name: 'Actions for Coins', exact: true })).toBeFocused();
 });
 
 test('overflow options near the bottom stay above fixed navigation and dismiss with Escape', async ({ page }) => {
@@ -207,7 +209,7 @@ test('overflow options near the bottom stay above fixed navigation and dismiss w
   await page.reload();
   await openHoldings(page);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  const row = page.locator('#holdingsList .holding').last(), trigger = row.getByRole('button', { name: 'Actions for Holding 11', exact: true });
+  const row = page.locator('#holdingsList .holding').filter({ has: page.getByRole('button', { name: 'Actions for Holding 11', exact: true }) }), trigger = row.getByRole('button', { name: 'Actions for Holding 11', exact: true });
   await trigger.click();
   const menu = row.locator('.overflow-options');
   await expect(menu).toBeVisible();

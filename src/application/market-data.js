@@ -7,7 +7,7 @@ export function createMarketData({ game, load, save, gameKey }) {
       try {
         const items = await wiki('/mapping');
         if (!Array.isArray(items)) throw Error('Unexpected item catalog');
-        catalog = { at: Date.now(), items: [{ id: 995, name: 'Coins' }, ...items.filter(x => Number.isSafeInteger(x.id) && x.id > 0 && x.id !== 995 && typeof x.name === 'string').map(({ id, name }) => ({ id, name }))] };
+        catalog = { at: Date.now(), items: items.filter(x => Number.isSafeInteger(x.id) && x.id > 0 && x.id !== 995 && typeof x.name === 'string').map(({ id, name }) => ({ id, name })) };
         save(gameKey('item-catalog'), catalog); return catalog.items;
       } catch (e) { if (catalog?.items?.length) return catalog.items; throw e; }
       finally { catalogRequest = null; }

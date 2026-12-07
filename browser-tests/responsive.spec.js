@@ -1,5 +1,6 @@
 import { test, expect, editItem, itemAction, openHoldings } from './fixtures.js';
 
+const coins = { id: 995, name: 'Coins', category: 3, quantity: 0, unit: 1, automatic: false };
 const hat = { id: 1044, name: 'Test hat', category: 4, quantity: 3, unit: 100, cost: 80, automatic: false };
 const nav = page => page.getByRole('navigation', { name: 'Views' });
 const stored = page => page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings')));
@@ -91,7 +92,7 @@ test('cancelling the add-details dialog does not add an item', async ({ page }) 
   await expect(dialog).toHaveAccessibleName('Add Green hat');
   await dialog.getByLabel('Quantity', { exact: true }).fill('10');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  expect(await stored(page)).toEqual([hat]);
+  expect(await stored(page)).toEqual([hat, coins]);
   await expect(page.getByRole('button', { name: 'Add item', exact: true })).toBeFocused();
 });
 
@@ -126,7 +127,7 @@ test('partial sales credit Coins, expand in History, and undo correctly', async 
   await openHoldings(page);
   await page.getByRole('button', { name: 'Undo last sale or removal', exact: true }).click();
   expect((await stored(page))[0].quantity).toBe(3);
-  expect((await stored(page)).some(item => item.id === 995)).toBe(false);
+  expect((await stored(page)).find(item => item.id === 995).quantity).toBe(0);
 });
 
 test('dialogs contain keyboard focus, preserve drafts during a quote refresh, and restore focus', async ({ page }) => {
@@ -149,8 +150,8 @@ test('dialogs contain keyboard focus, preserve drafts during a quote refresh, an
   quote = 130;
   await page.clock.runFor(300001);
   await expect.poll(async () => (await stored(page))[0].unit).toBe(130);
-  await expect(page.locator('#holdingsList .holding-kind')).toHaveText('Invested');
-  await expect(page.locator('#holdingsList .position-summary')).toContainText('3 × 130 GP');
+  await expect(page.locator('#holdingsList .holding-kind')).toHaveText(['Invested', 'Owned']);
+  await expect(page.locator('#holdingsList .position-summary').first()).toContainText('3 × 130 GP');
   await expect(quantity).toHaveValue('9');
   await expect(dialog.getByLabel('Unit price (GP)', { exact: true })).toHaveValue('110');
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
@@ -170,13 +171,9 @@ test('manual pricing, cleared costs, Coins, move, remove and undo retain their s
   await itemAction(page, 'Test hat', 'Move to Owned');
   await page.getByRole('combobox', { name: 'Filter holdings', exact: true }).selectOption('owned');
   await itemAction(page, 'Test hat', 'Remove Test hat');
-  expect(await stored(page)).toEqual([]);
+  expect(await stored(page)).toEqual([coins]);
   await page.getByRole('button', { name: 'Undo last sale or removal' }).click();
   expect((await stored(page))[0].quantity).toBe(3);
-  await page.getByRole('button', { name: 'Add item', exact: true }).click();
-  await dialog.getByLabel('Search RuneScape items').fill('995');
-  await dialog.getByRole('button', { name: 'Add Coins to Owned', exact: true }).click();
-  await finishAdd(page);
   await editItem(page, 'Coins');
   await expect(dialog.getByRole('button', { name: 'Record sale' })).toHaveCount(0);
   await expect(dialog.getByLabel('Unit price (GP)', { exact: true })).toHaveValue('1');
@@ -190,10 +187,10 @@ test('rows reorder with the keyboard and retain the new order after reload', asy
   await finishAdd(page);
   const first = page.locator('#holdingsList .holding').first();
   await first.focus(); await page.keyboard.press('ArrowDown');
-  expect((await stored(page)).map(item => item.id)).toEqual([1044, 1057]);
+  expect((await stored(page)).map(item => item.id)).toEqual([1044, 1057, 995]);
   await expect(page.locator('#holdingsList .holding').nth(1)).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  expect((await stored(page)).map(item => item.id)).toEqual([1057, 1044]);
+  expect((await stored(page)).map(item => item.id)).toEqual([1057, 1044, 995]);
   await page.reload();
   await expect(page.locator('#holdingsList .holding').first()).toContainText('Green hat');
 });
@@ -223,7 +220,7 @@ test('long names, large values and a short viewport fit within the sheet', async
     window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
   });
   await page.reload();
-  await page.locator('#holdingsList .edit-position').click();
+  await page.getByRole('button', { name: /^Actions for A very long/ }).click();
   await page.getByRole('button', { name: /^Edit A very long/ }).click();
   const dialog = page.getByRole('dialog');
   const save = dialog.getByRole('button', { name: 'Save changes', exact: true });
