@@ -34,6 +34,7 @@ test('failed editing and undo preserve the previous record and recover without a
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await failWrites(page, false);
   await itemAction(page, 'Test hat', 'Remove Test hat');
+  await expect(page.locator('#undoRemove')).toBeVisible();
   const removed = await read(page);
   await failWrites(page); await page.locator('#undoRemove').click();
   expect(await read(page)).toEqual(removed);

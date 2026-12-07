@@ -171,6 +171,7 @@ test('manual pricing, cleared costs, Coins, move, remove and undo retain their s
   await itemAction(page, 'Test hat', 'Move to Owned');
   await page.getByRole('combobox', { name: 'Filter holdings', exact: true }).selectOption('owned');
   await itemAction(page, 'Test hat', 'Remove Test hat');
+  await expect(page.locator('#holdingsList .holding')).toHaveCount(1);
   expect(await stored(page)).toEqual([coins]);
   await page.getByRole('button', { name: 'Undo last sale or removal' }).click();
   expect((await stored(page))[0].quantity).toBe(3);
