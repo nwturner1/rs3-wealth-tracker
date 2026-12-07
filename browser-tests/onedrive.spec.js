@@ -4,6 +4,19 @@ import { openOneDrive } from './onedrive-fixture.js';
 const nav = page => page.getByRole('navigation', { name: 'Views' });
 const state = page => page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-cloud-backup-onedrive')));
 const coins = page => page.evaluate(() => JSON.parse(window.testStorage.getItem('rs3-holdings'))?.[0]?.quantity);
+
+test('the Graph fixture exposes its configured retry delay to browser clients', async ({ page, previewURL }) => {
+  const cloud = await openOneDrive(page, previewURL);
+  cloud.failWrites = 1; cloud.retrySeconds = 5;
+  const response = await page.evaluate(async () => {
+    const reply = await fetch('https://graph.microsoft.com/v1.0/me/drive/items/backup/content', {
+      method: 'PUT', headers: { Authorization: 'Bearer test-token' }, body: '{}'
+    });
+    return { status: reply.status, retryAfter: reply.headers.get('Retry-After') };
+  });
+  expect(response).toEqual({ status: 503, retryAfter: '5' });
+});
+
 async function connect(page) {
   await nav(page).getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Connect OneDrive', exact: true }).click();

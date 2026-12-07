@@ -3,6 +3,10 @@ const REDIRECT_GUARD = 'rs3-onedrive-auth-redirect-attempt';
 const SCOPES = ['Files.ReadWrite.AppFolder'];
 const RECONNECT = 'Reconnect OneDrive to continue cloud backups.';
 
+export function oneDriveSdkUrl(pageUrl) {
+  return new URL('./vendor/msal-browser.js', pageUrl).href;
+}
+
 /** MSAL alone owns tokens, PKCE and OAuth response processing. */
 export function createOneDriveAuth(options = {}) {
   const storage = options.storage ?? globalThis.localStorage;
@@ -24,7 +28,7 @@ export function createOneDriveAuth(options = {}) {
     } finally { clearTimeout(timeout); }
   }
   const createClient = options.createClient ?? (async config => {
-    const { PublicClientApplication } = await import('./vendor/msal-browser.js');
+    const { PublicClientApplication } = await import(oneDriveSdkUrl(globalThis.location.href));
     return new PublicClientApplication(config);
   });
   let saved;

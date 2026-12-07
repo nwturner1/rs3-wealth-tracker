@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { autoScrollDrag } from '../src/ui/components/item-reorder.js';
 import test from 'node:test';
 
-const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-const start = app.indexOf('  function autoScroll(');
-const handler = app.slice(start, app.indexOf('  const move = event =>', start));
 function setup({ x = 100, y = 780, navTop = 800, navPosition = 'fixed', bounds = { left: 20, right: 600, top: -500, bottom: 2000 }, blocked = false } = {}) {
   let moves = 0;
   const context = {
@@ -17,8 +13,7 @@ function setup({ x = 100, y = 780, navTop = 800, navPosition = 'fixed', bounds =
     window: { scrollBy: (_, amount) => { if (!blocked) context.scrollY += amount; } },
     move: point => { assert.equal(point, context.lastPoint); moves++; }
   };
-  runInNewContext(handler, context);
-  return { context, tick: time => context.autoScroll(time), moves: () => moves };
+  return { context, tick: time => autoScrollDrag(context, context, time), moves: () => moves };
 }
 
 test('dragging near either screen edge scrolls and updates the drop preview without more pointer events', () => {

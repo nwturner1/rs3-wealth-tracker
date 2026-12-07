@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPortfolioStore, PORTFOLIO_KEY, acquirePortfolioWriter } from '../portfolio-storage.js';
+import { createPortfolioStore, PORTFOLIO_KEY, acquirePortfolioWriter } from '../src/storage/portfolio-store.js';
 
 const portfolio = quantity => ({ holdings: [{ id: 995, name: 'Coins', category: 3, unit: 1, quantity, automatic: false }] });
 function fixture() {

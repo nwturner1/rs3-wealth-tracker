@@ -4,7 +4,7 @@ test('closing a dialog does not override focus moved by the next action', async 
   await page.route('https://**/*', route => route.abort());
   await page.goto('/');
   await page.evaluate(async () => {
-    const { openDialog, closeDialog } = await import('./shared-dialog.js?v=96');
+    const { openDialog, closeDialog } = await import('./shared-dialog.js');
     const previous = document.createElement('button'), next = document.createElement('button');
     previous.textContent = 'Previous action'; next.textContent = 'Next action';
     document.body.append(previous, next);
@@ -19,7 +19,7 @@ test('a queued close event preserves a newly opened dialog and its focus', async
   await page.route('https://**/*', route => route.abort());
   await page.goto('/');
   await page.evaluate(async () => {
-    const { openDialog, closeDialog } = await import('./shared-dialog.js?v=96');
+    const { openDialog, closeDialog } = await import('./shared-dialog.js');
     const content = () => {
       const input = document.createElement('input');
       input.setAttribute('aria-label', 'Dialog draft');

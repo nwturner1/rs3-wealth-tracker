@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createOneDriveAuth } from '../onedrive-auth.js';
+import { createOneDriveAuth, oneDriveSdkUrl } from '../src/backup/onedrive/auth.js';
+
+test('the SDK URL stays inside the deployed application subdirectory', () => {
+  for (const page of ['https://nwturner1.github.io/rs3-wealth-tracker/', 'https://nwturner1.github.io/rs3-wealth-tracker/index.html?game=osrs']) {
+    assert.equal(oneDriveSdkUrl(page), 'https://nwturner1.github.io/rs3-wealth-tracker/vendor/msal-browser.js');
+  }
+  assert.equal(oneDriveSdkUrl('http://127.0.0.1:8765/'), 'http://127.0.0.1:8765/vendor/msal-browser.js');
+});
 
 const account = { homeAccountId: 'personal.123', username: 'owner@example.com', tenantId: 'consumers' };
 function memory(initial = {}) {

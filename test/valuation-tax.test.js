@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as p from '../portfolio.js';
+import * as p from '../src/domain/portfolio.js';
 
 const now = 1_800_000_000;
 const buy = (unit, age = 10) => ({ unit, time: now - age, side: 'Instant buy' });

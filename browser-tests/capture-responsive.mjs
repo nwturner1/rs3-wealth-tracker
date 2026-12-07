@@ -1,9 +1,9 @@
 import { chromium } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { startServer } from './server.mjs';
+import { startServer } from '../scripts/server.mjs';
 
-const sample = JSON.parse(await readFile(new URL('../example-portfolio.json', import.meta.url), 'utf8')).portfolios.rs3;
+const sample = JSON.parse(await readFile(new URL('../public/example-portfolio.json', import.meta.url), 'utf8')).portfolios.rs3;
 sample.sales = [{ saleId: 'sample-sale', date: '2026-12-05T15:00:00Z', id: 565, name: 'Blood rune', category: 4, quantity: 500, price: 1100, cost: 950 }];
 sample.history = Array.from({ length: 10 }, (_, index) => ({ date: `2026-11-${20 + index}`, value: 15000000 + index * 100000 + Math.sin(index) * 500000 })).map(entry => ({ ...entry, value: Math.round(entry.value) }));
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : undefined) });

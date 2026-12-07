@@ -23,9 +23,7 @@ Automatic prices use the latest buy/sell midpoint, falling back to a single quot
 
 Your portfolio is saved in your browser. Use **Settings** to save or restore a backup before clearing browser data or moving to another device. One backup can hold both game portfolios.
 
-Both game portfolios are stored together in one versioned browser-storage record. Changes are validated and saved before the displayed portfolio or undo history changes. A failed save keeps the previous data intact. Existing per-game storage migrates automatically, with the old records retained for recovery and no longer updated. Restoring a backup containing both games saves them together.
-
-Only one tracker window can edit data at a time. Other windows show a read-only notice and cannot autosave over the editing window. Close the editing window and reload another window to edit there. This protection uses Web Locks in supported browsers over HTTPS (or localhost), including offline use. If the API is unavailable, the tracker stays read-only. Reloading and switching games release the previous window's lock.
+If a change cannot be saved, your previous portfolio and undo history stay intact. Only one tracker window can edit your data at a time. To edit in another window, close the editing window and reload the other one.
 
 **Direct OneDrive autosave is the recommended default on desktop and mobile.** Choose **Settings → Backup → OneDrive autosave → Connect OneDrive** and sign in with a personal Microsoft account. It checks the cloud directly for safer switching between devices, without waiting for a desktop sync client. Connecting is optional and requires your consent. Edits save on this device first, and pending backups survive offline use. Keep or reopen the app online to finish uploads. A closed or suspended mobile app cannot upload in the background. Settings shows pending changes, errors and the last successful backup, with reconnect and retry controls when needed.
 
@@ -53,37 +51,6 @@ The app has no developer-run backend, analytics or telemetry. It does not send p
 
 Local file autosave writes to the file you choose. If it is in a synced folder, that folder's sync client uploads it to its service. You can use local file autosave and manual backups without connecting a Microsoft account through the app.
 
-## Run locally
+## Development
 
-Use Node.js 24 and npm. Install dependencies and build the bundled Microsoft authentication SDK before serving the project:
-
-```sh
-npm ci
-npm run build
-npm run check
-```
-
-Serve the project folder with a local web server. For example, if you have Python installed:
-
-```sh
-python -m http.server 8765 --bind 127.0.0.1
-```
-
-Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) in your browser.
-
-Local development uses isolated browser-storage test backups where supported. It does not write to your desktop OneDrive folder or connect to Microsoft. Direct OneDrive sign-in currently requires the published tracker and its registered redirect URI.
-
-## Tests
-
-With Node.js 24, npm and Microsoft Edge installed on Windows:
-
-```sh
-npm ci
-npx playwright install webkit
-npm test
-npm run test:browser
-```
-
-On other platforms, install Chromium and WebKit with `npx playwright install --with-deps chromium webkit` before running the tests. The browser tests use Edge on Windows and include WebKit checks for Safari-style behavior. See the [browser test notes](browser-tests/README.md) for browser overrides, testing limits and screenshot updates.
-
-Technical details about price requests are in the [Wiki API notes](docs/wiki-api-notes.md).
+For local setup, tests and deployment, see the [development guide](docs/development.md). Contributors can also read the [architecture overview](docs/architecture.md).

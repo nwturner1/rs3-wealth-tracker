@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCloudBackup } from '../cloud-backup.js';
+import { createCloudBackup } from '../src/backup/cloud-backup.js';
 
 test('online failures report safe operation/status details instead of claiming no connection', async () => {
   const f = fixture();

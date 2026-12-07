@@ -4,9 +4,9 @@ Use Node.js 24 and npm. On Windows with Microsoft Edge installed, run `npm ci`, 
 
 The browser suite uses Microsoft Edge on Windows and includes WebKit mobile checks. Elsewhere, install both engines and their system dependencies with `npx playwright install --with-deps chromium webkit`. Set `PLAYWRIGHT_CHANNEL` to override the Chromium browser channel, for example `chrome` to use an installed Google Chrome. WebKit checks help catch Safari differences but do not replace testing on an actual iPhone.
 
-Each worker serves the app on its own loopback port. Browser contexts use isolated storage and synthetic portfolios. Settings, backup restore, navigation, and manifest images are exercised on desktop and mobile layouts. Traces from failures are saved under the ignored `test-results/` directory.
+Each worker serves the built `dist/` app on its own loopback port using `scripts/server.mjs`. Build first when invoking Playwright directly. Browser contexts use isolated storage and synthetic portfolios. Settings, backup restore, navigation, and manifest images are exercised on desktop and mobile layouts. Traces from failures are saved under the ignored `test-results/` directory.
 
-To regenerate the manifest's example-portfolio images, run `node browser-tests/capture-install-screenshots.mjs`. Keep manifest dimensions in sync if viewport sizes change.
+To regenerate the manifest's example-portfolio images, build first, then run `node browser-tests/capture-install-screenshots.mjs`. Keep manifest dimensions in sync if viewport sizes change.
 
 Responsive workflow tests cover search → details → final add, cancel/validation, keyboard focus and reorder, pricing refresh during a draft, sale/undo, game separation, and small viewports. Offline editor checks run with real service workers in Chromium. File autosave checks are Chromium-only.
 

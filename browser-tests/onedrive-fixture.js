@@ -67,7 +67,7 @@ export async function openOneDrive(page, previewURL, { remote = null, connected 
       cloud.graphRequests.push({ method: request.method(), url: url.href, headers: request.headers() });
       if (request.headers().authorization !== 'Bearer test-token') return route.fulfill({ status: 401 });
       if (request.method() === 'PUT') {
-        if (cloud.failWrites > 0) { cloud.failWrites--; return route.fulfill({ status: 503, headers: { 'Retry-After': String(cloud.retrySeconds) } }); }
+        if (cloud.failWrites > 0) { cloud.failWrites--; return route.fulfill({ status: 503, headers: { 'Retry-After': String(cloud.retrySeconds), 'Access-Control-Expose-Headers': 'Retry-After' } }); }
         const create = url.searchParams.get('@microsoft.graph.conflictBehavior') === 'fail';
         if ((create && cloud.remote !== null) || (!create && request.headers()['if-match'] !== '"v' + cloud.revision + '"')) return route.fulfill({ status: 412 });
         cloud.remote = request.postData(); cloud.revision++; cloud.writes++;

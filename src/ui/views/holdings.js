@@ -1,0 +1,61 @@
+import { cachedTrades, isInvested, marketValuation } from '../../domain/portfolio.js';
+
+export function createHoldingsView({ $, gp, getState, quoteDetails, updateQuoteDetails, updatePositionSummary, positionRow, setupItemReorder, emptyMessage }) {
+
+  function valuationIssue(value) {
+    if (value.unit === null) return 'Price unavailable · excluded from total';
+    if (value.status === 'stale') return 'Stale price · using last known value';
+    if (value.status === 'saved') return 'Live quote unavailable · using saved price';
+    return '';
+  }
+  function holdingQuoteIssue(holding) {
+    const { market, failedRefreshAt } = getState();
+    if (!holding.automatic) return '';
+    const valuation = marketValuation(cachedTrades(holding.id, market), Date.now()/1000, { unit: holding.unit, time: holding.tradeTime, method: holding.method });
+    return valuationIssue(valuation) || (failedRefreshAt !== null ? 'Refresh failed · using saved price' : '');
+  }
+  function editorPriceDetail(holding) {
+    const costDetail = holding.cost == null || holding.id === 995 ? '' : ` · Cost basis: ${gp(holding.cost)} GP/item` + (holding.unit === null ? '' : ` · Price vs cost: ${gp(holding.unit - holding.cost)} GP/item`);
+    if (!holding.automatic) return (holding.id === 995 ? '1 GP per coin' : 'Manual price') + costDetail;
+    const saved = holding.unit ? 'Saved price: ' + gp(holding.unit) + ' GP' : 'No saved price';
+    const issue = holdingQuoteIssue(holding);
+    if (issue) return saved + ' · ' + issue + costDetail;
+    if (holding.tradeTime) return new Date(holding.tradeTime * 1000).toLocaleString() + ' · ' + (holding.method || 'Market quote') + costDetail;
+    return (holding.unit ? saved + ' · waiting for a Wiki quote' : 'Waiting for a Wiki trade price') + costDetail;
+  }
+  function renderHoldingQuoteStatus() {
+    const { holdings } = getState();
+    holdings.forEach((holding, index) => {
+      const detail = $('longterm').querySelector(`[data-holding-index="${index}"] .holding-price-note`);
+      if (detail) { updateQuoteDetails(detail.parentElement, holding); detail.textContent = editorPriceDetail(holding); detail.classList.toggle('has-issue', !!holdingQuoteIssue(holding)); }
+    });
+    for (const row of $('legend').querySelectorAll('[data-quote-holding-index]')) {
+      const holding = holdings[Number(row.dataset.quoteHoldingIndex)];
+      let note = row.querySelector(':scope > .holding-quote-note');
+      if (!holdingQuoteIssue(holding)) { note?.remove(); continue; }
+      if (!note) { note = document.createElement('small'); note.className = 'holding-quote-note'; row.append(note); }
+      note.textContent = editorPriceDetail(holding);
+    }
+  }
+  function updateEditorPrice(index, previousUnit, holding) {
+    // Refresh saved read-only values without touching any dialog draft.
+    const row = $('longterm').querySelector('[data-holding-index="' + index + '"]');
+    if (row) updatePositionSummary(row, holding);
+  }
+  function renderEditor() {
+    const { holdings } = getState();
+    const box = $('holdingsList'), filter = $('holdingFilter').value;
+    box.replaceChildren();
+    holdings.forEach((holding, index) => {
+      const group = isInvested(holding) ? 'invested' : 'owned';
+      if (filter !== 'all' && filter !== group) return;
+      const row = positionRow(holding, index, 'holding'); row.dataset.holdingIndex = index;
+      if (holding.id !== 995) row.append(quoteDetails(holding));
+      const detail = document.createElement('small'); detail.className = 'holding-price-note muted';
+      detail.textContent = editorPriceDetail(holding); detail.classList.toggle('has-issue', !!holdingQuoteIssue(holding)); row.append(detail);
+      box.append(row); setupItemReorder(row, index, 'holding', holding.name + ' · ' + (isInvested(holding) ? 'Invested' : 'Owned'));
+    });
+    if (!box.hasChildNodes()) box.append(emptyMessage(filter === 'all' ? 'No holdings yet. Add an item to get started.' : 'No ' + filter + ' items. Add an item to get started.'));
+  }
+  return { valuationIssue, holdingQuoteIssue, editorPriceDetail, renderHoldingQuoteStatus, updateEditorPrice, renderEditor };
+}

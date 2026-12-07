@@ -1,5 +1,5 @@
 import { test as base, expect } from '@playwright/test';
-import { startServer } from './server.mjs';
+import { startServer } from '../scripts/server.mjs';
 import { installPortfolioFixture } from './portfolio-fixture.js';
 
 export const test = base.extend({

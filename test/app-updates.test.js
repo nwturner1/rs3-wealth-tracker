@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareAppUpdate } from '../app-updates.js';
+import { prepareAppUpdate } from '../src/application/app-updates.js';
 
 class Worker extends EventTarget {
   constructor(state) { super(); this.state = state; }

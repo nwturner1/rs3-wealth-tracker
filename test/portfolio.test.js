@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   INVESTMENTS, buildChartEntries, cachedTrades, holdingPriceUpdates, marketQuoteCounts,
   portfolioValues, readFlips, readPortfolio, recentTrades, reportedTrades, trackerGame, tradingCapital
-} from '../portfolio.js';
+} from '../src/domain/portfolio.js';
 
 const now = 1_800_000_000;
 const stale = now - 8 * 86400;
@@ -17,7 +17,7 @@ test('Old School uses its own market and a populated example portfolio', () => {
   assert.equal(osrs.market, 'osrs');
   assert.equal(trackerGame('rs3').market, 'rs');
   assert.equal(trackerGame('unknown').id, 'rs3');
-  const example = JSON.parse(readFileSync(new URL('../example-portfolio.json', import.meta.url), 'utf8'));
+  const example = JSON.parse(readFileSync(new URL('../public/example-portfolio.json', import.meta.url), 'utf8'));
   const sample = example.portfolios.osrs;
   assert(portfolioValues(readPortfolio(example.portfolios.rs3.holdings).holdings, 0).total > 0);
   const loaded = readPortfolio(sample.holdings, [], 0, osrs.id);

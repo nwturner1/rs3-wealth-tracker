@@ -1,12 +1,14 @@
+import { createPortfolioActions } from '../src/application/portfolio-actions.js';
+import { createPortfolioPersistence } from '../src/application/portfolio-persistence.js';
+import { createPortfolioHandlers } from '../src/ui/portfolio-handlers.js';
+import { createHoldingsView } from '../src/ui/views/holdings.js';
+import { createHistoryView } from '../src/ui/views/history.js';
+import { createItemRows } from '../src/ui/components/item-rows.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import test from 'node:test';
-import * as portfolio from '../portfolio.js';
-import { createPortfolioStore, PORTFOLIO_KEY, validatePortfolioData, withPortfolioSnapshot } from '../portfolio-storage.js';
+import * as portfolio from '../src/domain/portfolio.js';
+import { createPortfolioStore, PORTFOLIO_KEY, validatePortfolioData, withPortfolioSnapshot } from '../src/storage/portfolio-store.js';
 
-const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-const section = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
 const hat = (extra = {}) => ({ id: 1044, name: 'Hat', category: 4, quantity: 3, unit: 100, automatic: false, ...extra });
 const coins = quantity => ({ id: 995, name: 'Coins', category: 3, quantity, unit: 1, automatic: false });
 
@@ -42,14 +44,18 @@ function setup(items = [hat()], answers = ['120']) {
     getItem: context.localStorage.getItem, setItem: (key, text) => context.save(key, JSON.parse(text)),
   } });
   Object.assign(context, context.portfolioStore.read().portfolios.rs3);
-  context.withPortfolioSnapshot = withPortfolioSnapshot;
-  context.validatePortfolioData = validatePortfolioData;
-  runInNewContext(section('function editedHoldings()', 'function editedFlips()'), context);
-  runInNewContext(section("$('undoRemove').onclick =", 'const tabs ='), context);
-  runInNewContext(section('function replacePortfolio(', 'function saveReplacement('), context);
-  runInNewContext(section('function editorPriceDetail(', 'function renderHoldingQuoteStatus('), context);
-  context.holdingQuoteIssue = () => '';
-  // Sale prices now come from the shared dialog, supplied explicitly to the transaction.
+  context.persistPortfolio = createPortfolioPersistence({ store: context.portfolioStore, game: context.game,
+    getPortfolio: context.currentPortfolio, getMarket: () => context.market, publish: next => Object.assign(context, next) });
+  const actions = createPortfolioActions({ game: context.game, getPortfolio: context.currentPortfolio,
+    getMarket: () => context.market, commit: changes => context.persistPortfolio(changes) });
+  const handlers = createPortfolioHandlers({ ...context, actions,
+    changed: () => context.queueBackup(), renderEditor: () => context.renderEditor(), renderFlips() {} });
+  Object.assign(context, handlers, { editedHoldings: actions.editedHoldings,
+    replacePortfolio(data) { Object.assign(context, data, { sales: data.sales ?? [] }); actions.resetUndo(); elements.undoRemove.hidden = true; } });
+  Object.defineProperty(context, 'removedHistory', { get: () => actions.undoHistory });
+  elements.undoRemove.onclick = handlers.undoRemove;
+  const holdingView = createHoldingsView({ ...context, getState: () => ({ ...context, failedRefreshAt: null }) });
+  context.editorPriceDetail = holdingView.editorPriceDetail;
   const recordSale = context.sellHolding;
   context.sellHolding = (index, quantity = null) => recordSale(index, quantity, answers.shift() ?? null);
   context.renderEditor();
@@ -351,8 +357,8 @@ test('sales survive backups and per-game reload; older portfolios restore an emp
   const { context: c } = setup();
   c.savedPortfolio = id => c.portfolioStore.read().portfolios[id];
   c.storePortfolio = (data, id) => c.portfolioStore.commit({ [id]: data });
-  runInNewContext(section('function validatePortfolio(', 'function replacePortfolio('), c);
-  runInNewContext(section('const currentPortfolio =', 'const isPublishedTracker =') + '\nglobalThis.exportCurrent = currentPortfolio;', c);
+  c.validatePortfolio = (data, id) => validatePortfolioData(data, id, c.market);
+  c.exportCurrent = c.currentPortfolio;
   c.sellHolding(0);
   const backup = JSON.parse(JSON.stringify(c.exportCurrent()));
   assert.equal(backup.sales.length, 1);
@@ -373,10 +379,10 @@ function setupSalesView(sales = [], items = []) {
   for (const id of ['salesRows', 'salesSummary', 'salesEmpty']) elements[id] = new Element('div');
   c.document.createElement = tag => new Element(tag);
   c.itemLabel = item => { const el = new Element('span'); el.textContent = item.name; return el; };
-  runInNewContext(section('function itemRow(', 'function positionRow('), c);
+  Object.assign(c, createItemRows({ ...c, document: c.document }));
   c.queueBackup = () => {};
   c.sales = structuredClone(sales);
-  runInNewContext(section('function renderSales()', 'function renderHistory()'), c);
+  Object.assign(c, createHistoryView({ ...c, getState: () => c, document: c.document, confirm: message => c.confirm(message) }));
   c.renderSales();
   return {
     ...view,

@@ -1,14 +1,14 @@
 import { chromium } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { startServer } from './server.mjs';
+import { startServer } from '../scripts/server.mjs';
 
-const sample = JSON.parse(await readFile(new URL('../example-portfolio.json', import.meta.url), 'utf8')).portfolios.rs3;
+const sample = JSON.parse(await readFile(new URL('../public/example-portfolio.json', import.meta.url), 'utf8')).portfolios.rs3;
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : undefined) });
 let server;
 try {
   server = await startServer();
-  await mkdir(new URL('../screenshots/', import.meta.url), { recursive: true });
+  await mkdir(new URL('../public/screenshots', import.meta.url), { recursive: true });
   for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['mobile', { width: 390, height: 844 }]]) {
     const context = await browser.newContext({ viewport, colorScheme: 'light', reducedMotion: 'reduce', locale: 'en-US', serviceWorkers: 'block', isMobile: name === 'mobile', hasTouch: name === 'mobile' });
     await context.addInitScript(sample => {

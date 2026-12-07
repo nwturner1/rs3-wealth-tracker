@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { installPullRefresh } from '../src/ui/components/pull-refresh.js';
 import test from 'node:test';
 
-// Run the app's gesture handlers with browser event inputs and a minimal DOM.
-const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-const handlers = app.slice(app.indexOf('let pullStart ='), app.indexOf('function checkForAppUpdate()'));
 function setup() {
   const events = {}, classes = new Set(), styles = new Map(), indicator = { hidden: true };
   let calls = 0;
@@ -21,7 +17,7 @@ function setup() {
       }
     }
   };
-  runInNewContext(handlers, context);
+  installPullRefresh({ indicator, document: context.document, refresh: context.refresh, isBusy: () => context.busy, getScrollY: () => context.scrollY, isCoarse: () => context.matchMedia().matches });
   const send = (type, x = 40, y = 80, options = {}) => events[type]({
     touches: type === 'touchend' || type === 'touchcancel' ? [] : [{ clientX: x, clientY: y }],
     target: { closest: () => null }, cancelable: true, preventDefault() {}, ...options

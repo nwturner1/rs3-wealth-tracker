@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOneDriveProvider } from '../onedrive-provider.js';
+import { createOneDriveProvider } from '../src/backup/onedrive/provider.js';
 
 const graph = 'https://graph.microsoft.com/v1.0/me/drive';
 const name = 'rs3-portfolio-backup.json';

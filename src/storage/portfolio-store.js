@@ -1,4 +1,4 @@
-import { cachedTrades, holdingsValue, marketValuation, readFlips, readPortfolio, readSales, tradingCapital } from './portfolio.js?v=105';
+import { cachedTrades, holdingsValue, marketValuation, readFlips, readPortfolio, readSales, tradingCapital } from '../domain/portfolio.js';
 
 export const PORTFOLIO_KEY = 'rs3-wealth-portfolios';
 export const portfolioDefaults = { holdings: [], flips: [], balances: [], legacyInvestmentGP: 0, history: [], sales: [], prefs: { percent: 1, minimum: 100, ids: [1044, 1057, 1050] } };

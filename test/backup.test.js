@@ -1,6 +1,7 @@
+import { backupPortfolios, backupEditSignature } from '../src/backup/format.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { backupPickerOptions, backupPortfolios, backupEditSignature, pickBackupFile, usesSharedBackup } from '../backup-autosave.js';
+import { backupPickerOptions, pickBackupFile, usesSharedBackup } from '../src/backup/file-autosave.js';
 
 test('backup comparison ignores generated quotes/history but preserves user edits and ordering', () => {
   const backup = { portfolios: { rs3: { holdings: [{ id: 1, quantity: 2, automatic: true, unit: 10, tradeTime: 1, method: 'Midpoint' }], history: [{ date: '2026-12-01', value: 20 }], sales: [] } } };
