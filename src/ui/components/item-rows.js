@@ -106,12 +106,12 @@ export function createItemRows({ game, gp, itemLabel, editPosition, saleDialog, 
       panel.setAttribute('role', 'region'); panel.setAttribute('aria-label', 'Recent trades for ' + item.name); panel.hidden = true;
     }
     const activityToggle = expandable ? document.createElement('button') : null;
-    if (activityToggle) { activityToggle.type = 'button'; activityToggle.className = 'item-activity-toggle'; }
+    if (activityToggle) { activityToggle.type = 'button'; activityToggle.className = 'item-activity-toggle sr-only'; }
     if (activityToggle) activityToggle.setAttribute('aria-controls', panel.id);
     const updateActivity = open => {
       activityToggle.setAttribute('aria-expanded', String(open));
       activityToggle.setAttribute('aria-label', (open ? 'Hide' : 'Show') + ' recent trades for ' + item.name);
-      activityToggle.textContent = open ? '⌃' : '⌄'; panel.hidden = !open;
+      panel.hidden = !open;
       row.classList.toggle('activity-expanded', open);
       if (open) renderItemActivity(panel, item);
     };

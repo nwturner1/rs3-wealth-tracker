@@ -414,3 +414,43 @@ for (const width of [320, 390, 768, 1280]) {
     }
   });
 }
+
+test('holding quotes appear only on expansion and expansion controls have no arrows', async ({ page }) => {
+  await openHoldings(page);
+  const holding = page.locator('#holdingsList .holding').filter({ hasText: 'Test hat' });
+  await expect(holding.locator('.quote-details')).toBeHidden();
+  await expect(holding.locator('.item-activity-toggle')).toHaveText('');
+  await holding.locator('.position-summary').click();
+  await expect(holding.locator('.quote-details')).toBeVisible();
+  await holding.locator('.position-summary').click();
+  await expect(holding.locator('.quote-details')).toBeHidden();
+});
+
+test('pointer dismissal leaves no button outline while keyboard focus stays visible', async ({ page }) => {
+  await openHoldings(page);
+  const holding = page.locator('#holdingsList .holding').filter({ hasText: 'Test hat' });
+  const trigger = holding.getByRole('button', { name: 'Actions for Test hat', exact: true });
+  await trigger.click();
+  await holding.getByRole('button', { name: 'Edit Test hat', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(trigger).toHaveCSS('outline-style', 'none');
+  await trigger.click();
+  await trigger.click();
+  await expect(trigger).toHaveCSS('outline-style', 'none');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveCSS('outline-style', 'solid');
+});
+
+test('sales menu reserves space beside the proceeds at narrow and wide widths', async ({ page }) => {
+  await nav(page).getByRole('button', { name: 'History', exact: true }).click();
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const sale = page.locator('.sales-row').first();
+    const price = await sale.locator('.sales-result').boundingBox();
+    const menu = await sale.locator('.overflow-trigger').boundingBox();
+    expect(price.x + price.width).toBeLessThanOrEqual(menu.x);
+  }
+});

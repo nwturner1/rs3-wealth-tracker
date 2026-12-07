@@ -1,3 +1,9 @@
+// Track actual input so restored focus after touch does not inherit a text field's ring.
+document.addEventListener('pointerdown', () => { document.documentElement.dataset.inputMethod = 'pointer'; }, true);
+document.addEventListener('keydown', event => {
+  if (!event.altKey && !event.ctrlKey && !event.metaKey) document.documentElement.dataset.inputMethod = 'keyboard';
+}, true);
+
 // One native dialog, shared by search, editors, and sale entry at every viewport.
 const dialog = document.createElement('dialog');
 dialog.className = 'app-dialog';
