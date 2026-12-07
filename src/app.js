@@ -16,7 +16,7 @@ import { createPortfolioActions } from './application/portfolio-actions.js';
 import { createPortfolioHandlers } from './ui/portfolio-handlers.js';
 import { prepareAppUpdate } from './application/app-updates.js';
 import { acquirePortfolioWriter, createPortfolioStore, portfolioDefaults, validatePortfolioData } from './storage/portfolio-store.js';
-import { cachedTrades, holdingPriceUpdates, holdingsValue, marketValuation, marketWithFallbacks, reportedTrades, trackerGame, tradingCapital } from './domain/portfolio.js';
+import { cachedTrades, holdingPriceUpdates, holdingsValue, isLivePricedItem, itemValuation, marketWithFallbacks, reportedTrades, trackerGame, tradingCapital } from './domain/portfolio.js';
 
 const $ = id => document.getElementById(id);
 const addToInvestments = () => ($('holdingDestination')?.value ?? (['owned', 'invested'].includes($('holdingFilter')?.value) ? $('holdingFilter').value : sessionStorage.getItem('rs3-holdings-group') ?? 'invested')) === 'invested';
@@ -45,10 +45,10 @@ const savedChartHoldingLimit = load('rs3-chart-holding-limit', null);
 let chartHoldingLimit = Number.isSafeInteger(savedChartHoldingLimit) && savedChartHoldingLimit >= 0 ? savedChartHoldingLimit : 5;
 let usingExample = !initialPortfolio;
 const gp = v => Math.abs(v) >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.round(v).toLocaleString('en-US');
-const total = (items = holdings, positions = flips) => holdingsValue(items) + tradingCapital(positions, market);
-const flipValuation = item => marketValuation(cachedTrades(item.id, market), Date.now()/1000, market?.valuations?.[item.id]);
+const total = (items = holdings, positions = flips) => holdingsValue(items) + tradingCapital(positions, market, undefined, game.id);
+const flipValuation = item => itemValuation(item.id, cachedTrades(item.id, market, game.id), Date.now()/1000, market?.valuations?.[item.id], game.id);
 const unpricedPositions = () => holdings.filter(item => item.quantity > 0 && item.unit === null).length + flips.filter(item => item.quantity > 0 && flipValuation(item).unit === null).length;
-function viewState() { return { ...currentPortfolio(), market, failedRefreshAt, chartHoldingLimit, usingExample }; }
+function viewState() { return { ...currentPortfolio(), market, failedRefreshAt, chartHoldingLimit, usingExample, game }; }
 function status(message) {
   const line = $('status');
   line.textContent = message; line.hidden = !message;
@@ -83,12 +83,13 @@ async function refresh() {
     if (!latest || typeof latest !== 'object' || Array.isArray(latest)) throw Error('Unexpected price response');
     const itemTrades = {}, now = Date.now() / 1000;
     for (const [id, raw] of Object.entries(latest)) {
+      if (!isLivePricedItem(Number(id), game.id)) continue;
       const trades = reportedTrades(raw, now);
       if (trades.length) itemTrades[id] = trades;
     }
-    const updates = holdingPriceUpdates(holdings, itemTrades, now);
-    const nextMarket = marketWithFallbacks(itemTrades, market, new Set([...holdings, ...flips].map(item => item.id)), now);
-    const projected = holdingsValue(holdings.map((holding, index) => ({ ...holding, ...updates[index] }))) + tradingCapital(flips, nextMarket);
+    const updates = holdingPriceUpdates(holdings, itemTrades, now, game.id);
+    const nextMarket = marketWithFallbacks(itemTrades, market, new Set([...holdings, ...flips].map(item => item.id)), now, game.id);
+    const projected = holdingsValue(holdings.map((holding, index) => ({ ...holding, ...updates[index] }))) + tradingCapital(flips, nextMarket, undefined, game.id);
     if (!Number.isSafeInteger(projected)) throw Error('Updated total too large');
     applyMarket(nextMarket, updates); updateFlipPrices(); renderTrades();
     failedRefreshAt = null; status('');
@@ -104,8 +105,8 @@ function openPortfolio({ persist = true } = {}) {
   const firstOpen = $('app').hidden;
   $('app').hidden = false;
   if (persist && market && portfolioWriter.writable) {
-    const quotes = Object.fromEntries(holdings.map(item => [item.id, cachedTrades(item.id, market)]));
-    const updates = holdingPriceUpdates(holdings, quotes, Date.now()/1000);
+    const quotes = Object.fromEntries(holdings.map(item => [item.id, cachedTrades(item.id, market, game.id)]));
+    const updates = holdingPriceUpdates(holdings, quotes, Date.now()/1000, game.id);
     if (Number.isSafeInteger(total(holdings.map((holding, index) => ({ ...holding, ...updates[index] }))))) {
       if (usingExample) holdings = syncHoldingPrices(updates);
       else { try { persistPortfolio({ holdings: syncHoldingPrices(updates) }); } catch (error) { persistenceError = error.message; } }
@@ -132,13 +133,13 @@ const { addItem, moveHolding, removeItem, sellHolding, saveFlips, addFlip, remov
 });
 const { setupItemReorder } = createItemReorder({ reorderItems });
 const { renderMarketSummary, quoteDetails, updateQuoteDetails, renderFlips, updateFlipPrices, renderTrades } = createTradingView({
-  $, gp, getState: viewState, unpricedPositions, actions, positionRow: (...args) => positionRow(...args), setupItemReorder, emptyMessage: text => emptyMessage(text), flipValuation, valuationIssue: value => valuationIssue(value), itemRow: (...args) => itemRow(...args)
+  $, gp, getState: viewState, unpricedPositions, actions, positionRow: (...args) => positionRow(...args), appendItemActivity: (...args) => appendItemActivity(...args), setupItemReorder, emptyMessage: text => emptyMessage(text), flipValuation, valuationIssue: value => valuationIssue(value), itemRow: (...args) => itemRow(...args)
 });
 const { render } = createDashboardView({ $, game, gp, total, unpricedPositions, getState: viewState, renderHoldingQuoteStatus: () => renderHoldingQuoteStatus(), renderHistory: () => renderHistory() });
 const { valuationIssue, holdingQuoteIssue, editorPriceDetail, renderHoldingQuoteStatus, updateEditorPrice, renderEditor } = createHoldingsView({
-  $, gp, getState: viewState, quoteDetails, updateQuoteDetails, updatePositionSummary: (...args) => updatePositionSummary(...args), positionRow: (...args) => positionRow(...args), setupItemReorder, emptyMessage: text => emptyMessage(text)
+  $, gp, getState: viewState, quoteDetails, updateQuoteDetails, updatePositionSummary: (...args) => updatePositionSummary(...args), positionRow: (...args) => positionRow(...args), appendItemActivity: (...args) => appendItemActivity(...args), setupItemReorder, emptyMessage: text => emptyMessage(text)
 });
-const { holdingBadge, holdingQuantity, emptyMessage, updatePositionSummary, itemRow, overflowMenu, positionRow } = createItemRows({ game, gp, itemLabel, editPosition: (...args) => editPosition(...args), saleDialog: (...args) => saleDialog(...args), moveHolding, removeFlip, removeItem, positionFocus: (...args) => positionFocus(...args), flipValuation });
+const { holdingBadge, holdingQuantity, emptyMessage, updatePositionSummary, itemRow, overflowMenu, positionRow, appendItemActivity } = createItemRows({ game, gp, itemLabel, editPosition: (...args) => editPosition(...args), saleDialog: (...args) => saleDialog(...args), moveHolding, removeFlip, removeItem, positionFocus: (...args) => positionFocus(...args), flipValuation, getMarket: () => market });
 const { editPosition, saleDialog, searchDialog, positionFocus } = createPositionDialogs({ $, game, gp, getState: viewState, createHolding, editedHoldings, editedFlips, savePortfolio, saveFlips, addItem, addFlip, sellHolding, status, searchItems, addToInvestments, total, itemLabel, renderEditor, renderFlips, emptyMessage, editorPriceDetail });
 const { renderSales, renderHistory } = createHistoryView({ $, gp, getState: viewState, persistPortfolio, queueBackup: () => queueBackup(), status, itemLabel, itemRow, overflowMenu, total, unpricedPositions });
 const currentPortfolio = () => ({ holdings, flips, balances, legacyInvestmentGP, history, sales, prefs });

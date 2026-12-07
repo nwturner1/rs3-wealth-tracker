@@ -37,7 +37,7 @@ export function createDashboardView({ $, game, gp, total, unpricedPositions, get
   }
   function render() {
     const { holdings, flips, market, chartHoldingLimit } = getState();
-    const values = portfolioValues(holdings, tradingCapital(flips, market), game.id), t = values.total;
+    const values = portfolioValues(holdings, tradingCapital(flips, market, undefined, game.id), game.id), t = values.total;
     $('totalWealth').textContent = (unpricedPositions() ? '≥ ' : '') + gp(t) + ' GP';
     const svg = $('pie'), legend = $('legend'), ns = 'http://www.w3.org/2000/svg';
     chartEntries = buildChartEntries(holdings, values, chartHoldingLimit, game.id);

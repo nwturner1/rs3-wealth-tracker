@@ -1,11 +1,11 @@
 import { MAX_QUOTE_AGE, cachedTrades, marketQuoteCounts, recentTrades } from '../../domain/portfolio.js';
 
-export function createTradingView({ $, gp, getState, unpricedPositions, actions, positionRow, setupItemReorder, emptyMessage, flipValuation, valuationIssue, itemRow }) {
+export function createTradingView({ $, gp, getState, unpricedPositions, actions, positionRow, appendItemActivity, setupItemReorder, emptyMessage, flipValuation, valuationIssue, itemRow }) {
   const tradeTimeFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   function renderMarketSummary() {
-    const { holdings, flips, market, failedRefreshAt } = getState();
-    const { quoted, tracked } = marketQuoteCounts(holdings, flips, market);
+    const { holdings, flips, market, failedRefreshAt, game } = getState();
+    const { quoted, tracked } = marketQuoteCounts(holdings, flips, market, undefined, game.id);
     const failed = failedRefreshAt !== null, checked = new Date(market?.at);
     const missing = unpricedPositions();
     const summary = `${quoted} of ${tracked} quotes ${failed ? 'saved' : 'fresh'}${missing ? ` · ${missing} unpriced position${missing === 1 ? '' : 's'} excluded from total` : ''}`;
@@ -28,8 +28,8 @@ export function createTradingView({ $, gp, getState, unpricedPositions, actions,
     updateQuoteDetails(list, item); return list;
   }
   function updateQuoteDetails(row, item) {
-    const { market } = getState();
-    const trades = cachedTrades(item.id, market);
+    const { market, game } = getState();
+    const trades = cachedTrades(item.id, market, game.id);
     for (const price of row.querySelectorAll('[data-trade-side]')) {
       const trade = trades.find(trade => trade.side === price.dataset.tradeSide);
       price.textContent = trade ? trade.unit.toLocaleString('en-US') + ' GP' + (trade.time < Date.now()/1000 - MAX_QUOTE_AGE ? ' · stale' : '') : 'Unavailable';
@@ -44,6 +44,7 @@ export function createTradingView({ $, gp, getState, unpricedPositions, actions,
     flips.forEach((flip, index) => {
       const row = positionRow(flip, index, 'flip'); row.append(quoteDetails(flip));
       const note = document.createElement('small'); note.className = 'holding-price-note'; row.append(note);
+      appendItemActivity(row);
       box.append(row); setupItemReorder(row, index, 'flip', flip.name);
     });
     updateFlipPrices();
@@ -59,12 +60,12 @@ export function createTradingView({ $, gp, getState, unpricedPositions, actions,
     });
   }
   function renderTrades() {
-    const { holdings, flips, market } = getState();
+    const { holdings, flips, market, game } = getState();
     const box = $('recentTradeRows'); box.replaceChildren();
     const names = new Map([...holdings, ...flips].map(item => [item.id, item]));
-    const reports = recentTrades(names.keys(), market);
+    const reports = recentTrades(names.keys(), market, game.id);
     $('recentTradeStatus').hidden = reports.length > 0;
-    $('recentTradeStatus').textContent = names.size ? 'No saved quotes at 1,000 GP or more per item.' : 'Add holdings or flips to see recent quotes.';
+    $('recentTradeStatus').textContent = names.size ? 'No saved market activity is available.' : 'Add holdings or flips to see recent quotes.';
     box.hidden = !reports.length;
     for (const report of reports) {
       const row = document.createElement('li'), date = new Date(report.time * 1000), description = document.createElement('span'), time = document.createElement('time');

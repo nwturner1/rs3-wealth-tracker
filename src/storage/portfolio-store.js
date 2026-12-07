@@ -1,4 +1,4 @@
-import { cachedTrades, defaultCoins, hasHolding, holdingsValue, marketValuation, readFlips, readPortfolio, readSales, tradingCapital } from '../domain/portfolio.js';
+import { cachedTrades, defaultCoins, hasHolding, holdingsValue, itemValuation, readFlips, readPortfolio, readSales, tradingCapital } from '../domain/portfolio.js';
 
 export const PORTFOLIO_KEY = 'rs3-wealth-portfolios';
 export const portfolioDefaults = { holdings: [defaultCoins()], flips: [], balances: [], legacyInvestmentGP: 0, history: [], sales: [], prefs: { percent: 1, minimum: 100, ids: [1044, 1057, 1050] } };
@@ -11,18 +11,18 @@ export function validatePortfolioData(value, id, quotes = null) {
   const restored = readPortfolio(value.holdings, value.balances ?? [], value.legacyInvestmentGP ?? 0, id);
   if (!hasHolding(restored.holdings, 995, false)) restored.holdings.push(defaultCoins());
   const flips = readFlips(value.flips ?? []);
-  if (!Number.isSafeInteger(holdingsValue(restored.holdings) + tradingCapital(flips, quotes))) throw Error('Total too large');
+  if (!Number.isSafeInteger(holdingsValue(restored.holdings) + tradingCapital(flips, quotes, undefined, id))) throw Error('Total too large');
   const history = Array.isArray(value.history) ? value.history.filter(entry => entry && /^\d{4}-\d{2}-\d{2}$/.test(entry.date) && Number.isSafeInteger(entry.value) && entry.value >= 0).slice(-730) : [];
   const prefs = value.prefs ?? portfolioDefaults.prefs;
   if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) throw Error('Invalid portfolio preferences');
   return copy({ ...restored, flips, history, sales: readSales(value.sales ?? []), prefs });
 }
 
-export function withPortfolioSnapshot(portfolio, quotes, date = new Date()) {
+export function withPortfolioSnapshot(portfolio, quotes, date = new Date(), game='rs3') {
   if (portfolio.holdings.some(item => item.quantity > 0 && item.unit === null) ||
-      portfolio.flips.some(item => item.quantity > 0 && marketValuation(cachedTrades(item.id, quotes), date.getTime()/1000, quotes?.valuations?.[item.id]).unit === null)) return portfolio;
+      portfolio.flips.some(item => item.quantity > 0 && itemValuation(item.id, cachedTrades(item.id, quotes, game), date.getTime()/1000, quotes?.valuations?.[item.id], game).unit === null)) return portfolio;
   if (!portfolio.holdings.length && !portfolio.flips.length && !portfolio.history.length) return portfolio;
-  const value = holdingsValue(portfolio.holdings) + tradingCapital(portfolio.flips, quotes);
+  const value = holdingsValue(portfolio.holdings) + tradingCapital(portfolio.flips, quotes, undefined, game);
   if (!Number.isSafeInteger(value)) throw Error('Total too large');
   const key = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
   return { ...portfolio, history: portfolio.history.filter(entry => entry.date !== key).concat({ date: key, value }).slice(-730) };

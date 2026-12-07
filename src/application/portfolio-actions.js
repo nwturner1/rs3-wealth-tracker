@@ -1,4 +1,4 @@
-import { INVESTMENTS, cachedTrades, hasHolding, holdingsValue, isInvested, marketValuation, ownedCategory, readFlips, saleAmounts, tradingCapital } from '../domain/portfolio.js';
+import { INVESTMENTS, cachedTrades, fixedItemPrice, hasHolding, holdingsValue, isInvested, isLivePricedItem, marketValuation, ownedCategory, readFlips, saleAmounts, tradingCapital } from '../domain/portfolio.js';
 
 // Operations read a portfolio and submit a detached proposal. Only the supplied
 // commit boundary may publish it. Undo changes follow a successful commit.
@@ -6,13 +6,13 @@ export function createPortfolioActions({ game, getPortfolio, getMarket, commit, 
   let undoHistory = [], removedFlip = null;
   const editedHoldings = () => getPortfolio().holdings.map(item => ({ ...item }));
   const editedFlips = () => readFlips(getPortfolio().flips.map(item => ({ ...item })));
-  const total = (items = getPortfolio().holdings, positions = getPortfolio().flips) => holdingsValue(items) + tradingCapital(positions, getMarket());
+  const total = (items = getPortfolio().holdings, positions = getPortfolio().flips) => holdingsValue(items) + tradingCapital(positions, getMarket(), undefined, game.id);
   function checkTotal(items, positions) { if (!Number.isSafeInteger(total(items, positions))) throw Error('Total too large'); }
   function createHolding(item, invested, buyPrice = null) {
-    const market = getMarket(), automatic = item.id !== 995;
-    const quote = automatic ? marketValuation(cachedTrades(item.id, market), now().getTime()/1000, market?.valuations?.[item.id] ?? { unit: item.unit, time: item.tradeTime, method: item.method }) : null;
+    const market = getMarket(), automatic = isLivePricedItem(item.id, game.id);
+    const quote = automatic ? marketValuation(cachedTrades(item.id, market, game.id), now().getTime()/1000, market?.valuations?.[item.id] ?? { unit: item.unit, time: item.tradeTime, method: item.method }) : null;
     return { id: item.id, name: item.name, category: invested ? INVESTMENTS : ownedCategory(item.id, game.id), quantity: 1,
-      unit: automatic ? quote.unit : 1, automatic, cost: buyPrice,
+      unit: automatic ? quote.unit : item.id === 995 ? 1 : fixedItemPrice(item.id, game.id) ?? item.unit ?? null, automatic, cost: buyPrice,
       ...(quote?.time ? { tradeTime: quote.time, method: quote.method } : {}) };
   }
   function addItem(item, invested, buyPrice = null, details = {}) {

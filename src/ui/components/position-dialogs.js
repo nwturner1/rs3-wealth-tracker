@@ -1,4 +1,4 @@
-import { isInvested, readFlips, saleAmounts } from '../../domain/portfolio.js';
+import { fixedItemPrice, isInvested, isLivePricedItem, readFlips, saleAmounts } from '../../domain/portfolio.js';
 import { openDialog, closeDialog } from './dialog.js';
 
 export function createPositionDialogs({ $, game, gp, getState, createHolding, editedHoldings, editedFlips, savePortfolio, saveFlips, addItem, addFlip, sellHolding, status, searchItems, addToInvestments, total, itemLabel, renderEditor, renderFlips, emptyMessage, editorPriceDetail }) {
@@ -26,8 +26,9 @@ export function createPositionDialogs({ $, game, gp, getState, createHolding, ed
     const quantity = numberField(fields, 'Quantity', item.quantity);
     let unit, cost, automatic;
     if (type === 'holding') {
-      unit = numberField(fields, 'Unit price (GP)', item.unit, { readonly: item.id === 995 || item.automatic });
-      if (item.id !== 995) {
+      const livePriced = isLivePricedItem(item.id, game.id);
+      unit = numberField(fields, 'Unit price (GP)', item.unit, { readonly: item.id === 995 || fixedItemPrice(item.id, game.id) !== null || livePriced && item.automatic });
+      if (livePriced) {
         const label = document.createElement('label'); label.className = 'check'; automatic = document.createElement('input');
         automatic.type = 'checkbox'; automatic.checked = !!item.automatic; label.append(automatic, 'Automatic Wiki pricing');
         content.append(label);

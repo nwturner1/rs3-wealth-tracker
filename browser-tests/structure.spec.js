@@ -105,6 +105,127 @@ test('instant buy and sell prices retain exact comma-separated GP values', async
   await expect(page.locator('#flipEditor [data-trade-side="Instant sell"]')).toHaveText('12,000,123 GP');
 });
 
+test('Market Activity includes valid quotes below 1,000 GP', async ({ page }) => {
+  await page.evaluate(() => {
+    const holdings = JSON.parse(window.testStorage.getItem('rs3-holdings'));
+    holdings.push({ id: 561, name: 'Low value item', category: 7, quantity: 1, unit: 500, automatic: true });
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
+  });
+  const time = Math.floor(Date.now() / 1000);
+  await page.route('https://prices.runescape.wiki/**/latest', route => route.fulfill({ json: { data: {
+    1044: { high: 1400, highTime: time, low: 1200, lowTime: time - 60 },
+    1050: { high: 2000, highTime: time - 30, low: 1800, lowTime: time - 90 },
+    561: { high: 800, highTime: time, low: 700, lowTime: time - 60 }
+  } } }));
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  await expect(page.locator('#recentTradeRows')).toContainText('Low value item');
+  await expect(page.locator('#recentTradeRows')).toContainText('800 GP');
+});
+
+test('flip and holding cards expand their saved quotes newest first and collapse again', async ({ page }) => {
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  await page.getByRole('button', { name: 'Active Flips', exact: true }).click();
+  const flip = page.locator('#flipEditor .flip-row').filter({ hasText: 'Santa hat' });
+  await flip.locator('.position-summary').click();
+  const flipActivity = flip.getByRole('region', { name: 'Recent trades for Santa hat', exact: true });
+  await expect(flipActivity).toBeVisible();
+  const flipTrades = flipActivity.locator('.item-market-trade');
+  await expect(flipTrades).toHaveCount(2);
+  expect(await flipTrades.evaluateAll(rows => rows.map(row => row.dataset.tradeSide))).toEqual(['Instant buy', 'Instant sell']);
+  await expect(flipTrades.nth(0).locator('[title="2,000 GP per item"]')).toBeVisible();
+  await expect(flipTrades.nth(1).locator('[title="1,800 GP per item"]')).toBeVisible();
+  const flipTimes = await flipTrades.locator('time').evaluateAll(times => times.map(time => Date.parse(time.dateTime)));
+  expect(flipTimes[0]).toBeGreaterThan(flipTimes[1]);
+  await flip.locator('.position-summary').click();
+  await expect(flipActivity).toBeHidden();
+
+  await page.getByRole('button', { name: 'Long-term Holdings', exact: true }).click();
+  const holding = page.locator('#holdingsList .holding').filter({ hasText: 'Test hat' });
+  await holding.locator('.position-summary').click();
+  const holdingActivity = holding.getByRole('region', { name: 'Recent trades for Test hat', exact: true });
+  await expect(holdingActivity).toBeVisible();
+  const holdingTrades = holdingActivity.locator('.item-market-trade');
+  await expect(holdingTrades).toHaveCount(2);
+  expect(await holdingTrades.evaluateAll(rows => rows.map(row => row.dataset.tradeSide))).toEqual(['Instant buy', 'Instant sell']);
+  await expect(holdingTrades.nth(0).locator('[title="1,400 GP per item"]')).toBeVisible();
+  await expect(holdingTrades.nth(1).locator('[title="1,200 GP per item"]')).toBeVisible();
+});
+
+test('only one item card expands and its existing controls do not toggle activity', async ({ page }) => {
+  await page.evaluate(() => {
+    const holdings = JSON.parse(window.testStorage.getItem('rs3-holdings'));
+    holdings.push({ id: 1050, name: 'Santa hat', category: 4, quantity: 1, unit: 1800, automatic: false });
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
+  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  await page.getByRole('button', { name: 'Active Flips', exact: true }).click();
+  const flip = page.locator('#flipEditor .flip-row').filter({ hasText: 'Santa hat' });
+  const flipToggle = flip.locator('.item-activity-toggle');
+  await flip.locator('.position-summary').click();
+  await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
+
+  await flip.getByRole('button', { name: 'Actions for Santa hat', exact: true }).click();
+  await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Long-term Holdings', exact: true }).click();
+  const holding = page.locator('#holdingsList .holding').filter({ hasText: 'Santa hat' });
+  const holdingToggle = holding.locator('.item-activity-toggle');
+  await holdingToggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(holdingToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(flipToggle).toHaveAttribute('aria-expanded', 'false');
+
+  await holding.getByRole('button', { name: 'Actions for Santa hat', exact: true }).click();
+  await expect(holdingToggle).toHaveAttribute('aria-expanded', 'true');
+  await holding.getByRole('button', { name: 'Edit Santa hat', exact: true }).click();
+  await page.getByRole('dialog').getByLabel('Quantity', { exact: true }).fill('2');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save changes', exact: true }).click();
+  const updatedHolding = page.locator('#holdingsList .holding').filter({ hasText: 'Santa hat' });
+  await expect(updatedHolding.locator('.item-activity-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(updatedHolding.locator('.item-market-trade')).toHaveCount(2);
+});
+
+test('Coins and RS3 Spirit Shards have no expandable market activity', async ({ page }) => {
+  await page.evaluate(() => {
+    const holdings = JSON.parse(window.testStorage.getItem('rs3-holdings'));
+    holdings.push({ id: 12183, name: 'Spirit shards', category: 3, quantity: 20, unit: 25, automatic: true });
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
+  });
+  await page.route('https://prices.runescape.wiki/**/latest', route => {
+    const time = Math.floor(Date.now() / 1000);
+    return route.fulfill({ json: { data: { 12183: { high: 30, highTime: time, low: 20, lowTime: time - 1 } } } });
+  });
+  await page.reload(); await openHoldings(page);
+  const coins = page.locator('#holdingsList .holding').filter({ hasText: 'Coins' });
+  await coins.locator('.position-summary').click();
+  await expect(coins.locator('.item-activity-toggle')).toHaveCount(0);
+  const shards = page.locator('#holdingsList .holding').filter({ hasText: 'Spirit shards' });
+  await expect(shards.locator('.item-activity-toggle')).toHaveCount(0);
+  await expect(shards.locator('.item-market-activity')).toHaveCount(0);
+  await expect(shards.locator('.quote-details')).toHaveCount(0);
+  await expect(page.locator('#recentTradeRows')).not.toContainText('Spirit shards');
+  await expect(shards.locator('.position-value')).toHaveText('500 GP');
+});
+
+test('expanded item activity fits mobile, tablet and desktop widths', async ({ page }) => {
+  await openHoldings(page);
+  for (const width of [320, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const holding = page.locator('#holdingsList .holding').filter({ hasText: 'Test hat' });
+    if (await holding.locator('.item-activity-toggle').getAttribute('aria-expanded') !== 'true') await holding.locator('.position-summary').click();
+    const panel = holding.locator('.item-market-activity'), bounds = await panel.boundingBox();
+    await expect(panel).toBeVisible();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await holding.locator('.position-summary').click();
+    await expect(panel).toBeHidden();
+  }
+});
+
 test('Trading has three flat views, one capital total and one price footer', async ({ page }) => {
   await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
   const views = page.getByRole('group', { name: 'Trading view', exact: true });

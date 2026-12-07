@@ -1,4 +1,4 @@
-import { isInvested } from '../../domain/portfolio.js';
+import { isInvested, isLivePricedItem, recentTrades } from '../../domain/portfolio.js';
 
 export function closeMenuBeforeAction(menu, trigger, run, schedule = callback => globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(callback) : callback()) {
   menu.open = false;
@@ -6,7 +6,41 @@ export function closeMenuBeforeAction(menu, trigger, run, schedule = callback =>
   schedule(run);
 }
 
-export function createItemRows({ game, gp, itemLabel, editPosition, saleDialog, moveHolding, removeFlip, removeItem, positionFocus, flipValuation, document = globalThis.document }) {
+export function createItemRows({ game, gp, itemLabel, editPosition, saleDialog, moveHolding, removeFlip, removeItem, positionFocus, flipValuation, getMarket = () => null, document = globalThis.document }) {
+  let expandedActivityKey = null;
+  const activityState = new WeakMap();
+  const tradeTimeFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+  function renderItemActivity(panel, item) {
+    panel.replaceChildren();
+    const trades = recentTrades([item.id], getMarket(), game.id);
+    if (!trades.length) {
+      const empty = emptyMessage('No recent market activity is available.');
+      empty.classList.add('item-activity-empty'); panel.append(empty); return;
+    }
+    const list = document.createElement('ol'); list.className = 'item-market-trades';
+    for (const trade of trades) {
+      const row = document.createElement('li'), description = document.createElement('span'), time = document.createElement('time'), price = document.createElement('strong');
+      const date = new Date(trade.time * 1000);
+      row.className = 'item-market-trade'; row.dataset.tradeSide = trade.side;
+      time.dateTime = date.toISOString(); time.textContent = tradeTimeFormat.format(date);
+      description.className = 'item-trade-description'; description.append(trade.side + ' · ', time);
+      price.className = 'position-value'; price.textContent = gp(trade.unit) + ' GP'; price.title = trade.unit.toLocaleString('en-US') + ' GP per item';
+      row.append(description, price); list.append(row);
+    }
+    panel.append(list);
+  }
+  function toggleActivity(key) {
+    expandedActivityKey = expandedActivityKey === key ? null : key;
+    document.querySelectorAll('.position-row[data-activity-key]').forEach(row => {
+      const state = activityState.get(row);
+      if (state) state.update(expandedActivityKey === state.key);
+    });
+  }
+  function appendItemActivity(row) {
+    const panel = row._itemActivityPanel;
+    if (panel && panel.parentElement !== row) row.append(panel);
+  }
 
   function holdingBadge(item) {
     const badge = document.createElement('small'); badge.className = 'holding-kind';
@@ -62,6 +96,28 @@ export function createItemRows({ game, gp, itemLabel, editPosition, saleDialog, 
   }
   function positionRow(item, index, type) {
     const row = document.createElement('div'); row.className = 'holding position-row' + (type === 'flip' ? ' flip-row' : ''); row.dataset.positionIndex = index;
+    const expandable = isLivePricedItem(item.id, game.id);
+    const group = type === 'holding' ? isInvested(item) ? 'invested' : 'owned' : 'flip';
+    const activityKey = `${type}:${group}:${item.id}`;
+    const panel = expandable ? document.createElement('section') : null;
+    if (panel) {
+      row.dataset.activityKey = activityKey;
+      panel.className = 'item-market-activity'; panel.id = `item-market-activity-${type}-${group}-${item.id}-${index}`;
+      panel.setAttribute('role', 'region'); panel.setAttribute('aria-label', 'Recent trades for ' + item.name); panel.hidden = true;
+    }
+    const activityToggle = expandable ? document.createElement('button') : null;
+    if (activityToggle) { activityToggle.type = 'button'; activityToggle.className = 'item-activity-toggle'; }
+    if (activityToggle) activityToggle.setAttribute('aria-controls', panel.id);
+    const updateActivity = open => {
+      activityToggle.setAttribute('aria-expanded', String(open));
+      activityToggle.setAttribute('aria-label', (open ? 'Hide' : 'Show') + ' recent trades for ' + item.name);
+      activityToggle.textContent = open ? '⌃' : '⌄'; panel.hidden = !open;
+      row.classList.toggle('activity-expanded', open);
+      if (open) renderItemActivity(panel, item);
+    };
+    if (expandable) activityState.set(row, { key: activityKey, update: updateActivity });
+    if (activityToggle) activityToggle.onclick = event => { event.stopPropagation(); toggleActivity(activityKey); };
+    const rowControls = document.createElement('span'); rowControls.className = 'position-row-controls';
     const entries = [{ label: 'Edit', ariaLabel: 'Edit ' + item.name, run: () => editPosition(type, index) }];
     if (type === 'holding') {
       if (item.id !== 995) entries.push({ label: 'Record sale', ariaLabel: 'Record sale of ' + item.name, run: () => saleDialog(index) });
@@ -74,9 +130,19 @@ export function createItemRows({ game, gp, itemLabel, editPosition, saleDialog, 
     const quantity = type === 'flip' ? item.quantity.toLocaleString() + ' items' : holdingQuantity(item);
     const unit = type === 'flip' ? flipValuation(item).unit : item.unit;
     const value = unit === null ? 'Unavailable' : gp(unit * item.quantity) + ' GP';
-    row.append(itemRow(item, quantity, value, overflowMenu(item.name, entries)));
+    if (activityToggle) rowControls.append(activityToggle);
+    rowControls.append(overflowMenu(item.name, entries));
+    row.append(itemRow(item, quantity, value, rowControls));
     if (type === 'holding') row.querySelector('.position-summary').append(' ', holdingBadge(item));
+    row._itemActivityPanel = panel;
+    if (expandable) {
+      row.addEventListener('click', event => {
+        if (event.defaultPrevented || event.target.closest('a,button,summary,input,select,textarea,[contenteditable="true"]')) return;
+        toggleActivity(activityKey);
+      });
+      updateActivity(expandedActivityKey === activityKey);
+    }
     return row;
   }
-  return { holdingBadge, holdingQuantity, emptyMessage, updatePositionSummary, itemRow, overflowMenu, positionRow };
+  return { holdingBadge, holdingQuantity, emptyMessage, updatePositionSummary, itemRow, overflowMenu, positionRow, appendItemActivity };
 }

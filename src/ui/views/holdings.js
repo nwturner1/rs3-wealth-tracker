@@ -1,6 +1,6 @@
-import { cachedTrades, isInvested, marketValuation } from '../../domain/portfolio.js';
+import { cachedTrades, fixedItemPrice, isInvested, isLivePricedItem, marketValuation } from '../../domain/portfolio.js';
 
-export function createHoldingsView({ $, gp, getState, quoteDetails, updateQuoteDetails, updatePositionSummary, positionRow, setupItemReorder, emptyMessage }) {
+export function createHoldingsView({ $, gp, getState, quoteDetails, updateQuoteDetails, updatePositionSummary, positionRow, appendItemActivity, setupItemReorder, emptyMessage }) {
 
   function valuationIssue(value) {
     if (value.unit === null) return 'Price unavailable · excluded from total';
@@ -9,14 +9,17 @@ export function createHoldingsView({ $, gp, getState, quoteDetails, updateQuoteD
     return '';
   }
   function holdingQuoteIssue(holding) {
-    const { market, failedRefreshAt } = getState();
-    if (!holding.automatic) return '';
-    const valuation = marketValuation(cachedTrades(holding.id, market), Date.now()/1000, { unit: holding.unit, time: holding.tradeTime, method: holding.method });
+    const { market, failedRefreshAt, game } = getState(), gameId = game?.id ?? 'rs3';
+    if (!holding.automatic || !isLivePricedItem(holding.id, gameId)) return '';
+    const valuation = marketValuation(cachedTrades(holding.id, market, gameId), Date.now()/1000, { unit: holding.unit, time: holding.tradeTime, method: holding.method });
     return valuationIssue(valuation) || (failedRefreshAt !== null ? 'Refresh failed · using saved price' : '');
   }
   function editorPriceDetail(holding) {
     const costDetail = holding.cost == null || holding.id === 995 ? '' : ` · Cost basis: ${gp(holding.cost)} GP/item` + (holding.unit === null ? '' : ` · Price vs cost: ${gp(holding.unit - holding.cost)} GP/item`);
+    const fixed = fixedItemPrice(holding.id, getState().game?.id ?? 'rs3');
+    if (fixed !== null) return 'Fixed price: ' + gp(fixed) + ' GP/item' + costDetail;
     if (!holding.automatic) return (holding.id === 995 ? '1 GP per coin' : 'Manual price') + costDetail;
+    if (!isLivePricedItem(holding.id, getState().game?.id ?? 'rs3')) return (holding.unit === null ? 'Price unavailable' : 'Saved price: ' + gp(holding.unit) + ' GP') + ' · Wiki pricing unavailable' + costDetail;
     const saved = holding.unit ? 'Saved price: ' + gp(holding.unit) + ' GP' : 'No saved price';
     const issue = holdingQuoteIssue(holding);
     if (issue) return saved + ' · ' + issue + costDetail;
@@ -24,7 +27,7 @@ export function createHoldingsView({ $, gp, getState, quoteDetails, updateQuoteD
     return (holding.unit ? saved + ' · waiting for a Wiki quote' : 'Waiting for a Wiki trade price') + costDetail;
   }
   function renderHoldingQuoteStatus() {
-    const { holdings } = getState();
+    const { holdings, game } = getState();
     holdings.forEach((holding, index) => {
       const detail = $('longterm').querySelector(`[data-holding-index="${index}"] .holding-price-note`);
       if (detail) { updateQuoteDetails(detail.parentElement, holding); detail.textContent = editorPriceDetail(holding); detail.classList.toggle('has-issue', !!holdingQuoteIssue(holding)); }
@@ -50,9 +53,10 @@ export function createHoldingsView({ $, gp, getState, quoteDetails, updateQuoteD
       const group = isInvested(holding) ? 'invested' : 'owned';
       if (filter !== 'all' && filter !== group) return;
       const row = positionRow(holding, index, 'holding'); row.dataset.holdingIndex = index;
-      if (holding.id !== 995) row.append(quoteDetails(holding));
+      if (holding.id !== 995 && fixedItemPrice(holding.id, getState().game?.id ?? 'rs3') === null) row.append(quoteDetails(holding));
       const detail = document.createElement('small'); detail.className = 'holding-price-note muted';
       detail.textContent = editorPriceDetail(holding); detail.classList.toggle('has-issue', !!holdingQuoteIssue(holding)); row.append(detail);
+      appendItemActivity(row);
       box.append(row); setupItemReorder(row, index, 'holding', holding.name + ' · ' + (isInvested(holding) ? 'Invested' : 'Owned'));
     });
     if (!box.hasChildNodes()) box.append(emptyMessage(filter === 'all' ? 'No holdings yet. Add an item to get started.' : 'No ' + filter + ' items. Add an item to get started.'));

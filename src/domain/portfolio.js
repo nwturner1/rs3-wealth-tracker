@@ -29,6 +29,8 @@ const template=[
 ];
 
 export const isInvested=holding=>holding.category===INVESTMENTS;
+export const isLivePricedItem=(id,game='rs3')=>id!==995&&!(game==='rs3'&&id===12183);
+export const fixedItemPrice=(id,game='rs3')=>game==='rs3'&&id===12183?25:null;
 export const hasHolding=(items,id,invested)=>items.some(item=>item.id===id&&isInvested(item)===invested);
 export const defaultCoins=()=>({id:995,name:'Coins',category:3,quantity:0,unit:1,automatic:false});
 export function ownedCategory(id,game='rs3'){
@@ -60,15 +62,16 @@ export function reportedTrades(raw,now){
   }
   return trades.sort((a,b)=>b.time-a.time);
 }
-export function cachedTrades(id,quotes){
+export function cachedTrades(id,quotes,game='rs3'){
+  if(!isLivePricedItem(Number(id),game))return [];
   if(quotes?.itemTrades)return quotes.itemTrades[id]??[];
   const trades=quotes?.trades?.filter(trade=>trade.id===id)??[];
   const latest=quotes?.latestTrades?.[id];
   return trades.length?trades.sort((a,b)=>b.time-a.time):latest?[latest]:[];
 }
-export function tradingCapital(positions,quotes,now=Date.now()/1000){
+export function tradingCapital(positions,quotes,now=Date.now()/1000,game='rs3'){
   return positions.reduce((sum,item)=>{
-    const price=marketValuation(cachedTrades(item.id,quotes),now,quotes?.valuations?.[item.id]);
+    const price=itemValuation(item.id,cachedTrades(item.id,quotes,game),now,quotes?.valuations?.[item.id],game);
     return sum+(price.unit===null?0:price.unit*item.quantity);
   },0);
 }
@@ -88,22 +91,29 @@ export function marketValuation(trades=[],now=Date.now()/1000,fallback=null){
   }
   return {unit:null,time:null,method:'Unavailable',status:'unavailable',source:null};
 }
-
-// Price cache by item ID, shared by holdings and trading capital; no transaction tracking.
-export function marketWithFallbacks(itemTrades,previous,ids,now=Date.now()/1000){
-  const valuations={...previous?.valuations};
-  for(const id of ids){
-    const old=valuations[id]??marketValuation(cachedTrades(id,previous),now);
-    const price=marketValuation(itemTrades[id],now,old);
-    if(price.unit!==null)valuations[id]={unit:price.unit,time:price.time,method:price.method};
-  }
-  return {at:now*1000,itemTrades,valuations};
+export function itemValuation(id,trades,now=Date.now()/1000,fallback=null,game='rs3'){
+  const fixed=fixedItemPrice(id,game);
+  return fixed===null?marketValuation(trades,now,fallback):{unit:fixed,time:null,method:'Fixed price',status:'saved',source:'saved'};
 }
 
-export function holdingPriceUpdates(holdings,itemTrades,now){
+// Price cache by item ID, shared by holdings and trading capital; no transaction tracking.
+export function marketWithFallbacks(itemTrades,previous,ids,now=Date.now()/1000,game='rs3'){
+  const valuations={...previous?.valuations};
+  for(const id of ids){
+    const fixed=fixedItemPrice(Number(id),game);
+    if(fixed!==null){valuations[id]={unit:fixed,time:null,method:'Fixed price'};continue;}
+    const old=valuations[id]??marketValuation(cachedTrades(id,previous,game),now);
+    const price=marketValuation(cachedTrades(id,{itemTrades},game),now,old);
+    if(price.unit!==null)valuations[id]={unit:price.unit,time:price.time,method:price.method};
+  }
+  const liveTrades=Object.fromEntries(Object.entries(itemTrades).filter(([id])=>isLivePricedItem(Number(id),game)));
+  return {at:now*1000,itemTrades:liveTrades,valuations};
+}
+
+export function holdingPriceUpdates(holdings,itemTrades,now,game='rs3'){
   const updates=[];
   for(const [index,item] of holdings.entries()){
-    if(!item.automatic||item.id===995)continue;
+    if(!item.automatic||!isLivePricedItem(item.id,game))continue;
     const price=marketValuation(itemTrades[item.id],now,{unit:item.unit,time:item.tradeTime,method:item.method});
     if(price.unit!==null&&price.source==='market'&&Number.isSafeInteger(price.unit*item.quantity)){
       const {unit,time,method}=price;updates[index]={unit,time,method};
@@ -111,18 +121,18 @@ export function holdingPriceUpdates(holdings,itemTrades,now){
   }
   return updates;
 }
-export function marketQuoteCounts(holdings,flips,market,now=Date.now()/1000){
-  const tracked=new Set([...holdings,...flips].filter(item=>item.id!==995).map(item=>item.id));
+export function marketQuoteCounts(holdings,flips,market,now=Date.now()/1000,game='rs3'){
+  const tracked=new Set([...holdings,...flips].filter(item=>isLivePricedItem(item.id,game)).map(item=>item.id));
   const freshSince=now-MAX_QUOTE_AGE;
   const quoted=[...tracked].filter(id=>{
-    const trade=cachedTrades(id,market)[0]??market?.prices?.[id];
+    const trade=cachedTrades(id,market,game)[0]??market?.prices?.[id];
     return trade?.time>=freshSince;
   }).length;
   return {quoted,tracked:tracked.size};
 }
-export function recentTrades(ids,market){
-  return [...ids].flatMap(id=>cachedTrades(id,market).map(trade=>({...trade,id})))
-    .filter(trade=>trade.unit>=1000).sort((a,b)=>b.time-a.time);
+export function recentTrades(ids,market,game='rs3'){
+  return [...ids].flatMap(id=>cachedTrades(id,market,game).map(trade=>({...trade,id})))
+    .sort((a,b)=>b.time-a.time);
 }
 
 export function buildChartEntries(holdings,values,limit,game='rs3'){
@@ -157,7 +167,8 @@ export function readPortfolio(items,oldBalances=[],savedInvestmentGP=0,game='rs3
     const cash=['Banked cash','Coin pouch'].includes(v.name),id=cash?995:v.id??original?.id;
     if(!Number.isSafeInteger(id)||id<=0)throw Error('Each tracked item needs a RuneScape item ID');
     if((cash||id===995)&&unknown)throw Error('Invalid Coins price');
-    const item={name:cash?'Coins':v.name,id,category:category===TRADING_CAPITAL?ownedCategory(id,game):category,unit:cash?1:(id!==995&&v.automatic&&v.unit===0?null:v.unit),quantity:cash?v.unit*v.quantity:v.quantity,automatic:id!==995&&!!v.automatic};
+    const fixed=fixedItemPrice(id,game);
+    const item={name:cash?'Coins':v.name,id,category:category===TRADING_CAPITAL?ownedCategory(id,game):category,unit:cash?1:fixed??(id!==995&&v.automatic&&v.unit===0?null:v.unit),quantity:cash?v.unit*v.quantity:v.quantity,automatic:id!==995&&fixed===null&&!!v.automatic};
     if(v.cost!=null){if(!Number.isSafeInteger(v.cost)||v.cost<0)throw Error('Invalid cost basis');item.cost=v.cost;}else if(v.cost===null)item.cost=null;
     if(isInvested(item)&&Number.isInteger(v.ownedCategory)&&v.ownedCategory>=0&&v.ownedCategory<=OTHER_HOLDINGS&&v.ownedCategory!==INVESTMENTS&&v.ownedCategory!==TRADING_CAPITAL)item.ownedCategory=v.ownedCategory;
     if(Number.isFinite(v.tradeTime)){item.tradeTime=v.tradeTime;item.method=typeof v.method==='string'?v.method:'';}

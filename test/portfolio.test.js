@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  INVESTMENTS, buildChartEntries, cachedTrades, holdingPriceUpdates, marketQuoteCounts,
+  INVESTMENTS, buildChartEntries, cachedTrades, holdingPriceUpdates, marketQuoteCounts, marketWithFallbacks,
   portfolioValues, readFlips, readPortfolio, recentTrades, reportedTrades, trackerGame, tradingCapital
 } from '../src/domain/portfolio.js';
 
@@ -160,15 +160,39 @@ test('Owned and Invested Coins alone do not count as tracked quotes', () => {
   assert.deepEqual(marketQuoteCounts(holdings, [], null, now), {quoted:0, tracked:0});
 });
 
-test('Recent trades preserves tracking, the 1,000 GP floor, and newest-first order', () => {
+test('Recent market activity includes trades below 1,000 GP in newest-first order', () => {
   const market = {itemTrades:{
     4151:[trade(999, now),trade(1800, now-2, 'Instant sell')],
     561:[trade(1000, now-1)],
     565:[trade(5000, now)]
   }};
   assert.deepEqual(recentTrades([4151,561], market), [
-    {id:561,...trade(1000, now-1)}, {id:4151,...trade(1800, now-2, 'Instant sell')}
+    {id:4151,...trade(999, now)}, {id:561,...trade(1000, now-1)}, {id:4151,...trade(1800, now-2, 'Instant sell')}
   ]);
+});
+
+test('RS3 Spirit Shards use a fixed 25 GP price and ignore live quotes while OSRS remains game-specific', () => {
+  const quotes = { itemTrades: { 12183:[trade(25,now)] }, valuations: { 12183:{unit:20,time:now-50,method:'Manual'} } };
+  assert.deepEqual(cachedTrades(12183, quotes, 'rs3'), []);
+  assert.deepEqual(cachedTrades(12183, quotes, 'osrs'), [trade(25,now)]);
+  assert.deepEqual(recentTrades([12183], quotes, 'rs3'), []);
+  assert.deepEqual(recentTrades([12183], quotes, 'osrs'), [{id:12183,...trade(25,now)}]);
+  assert.equal(holdingPriceUpdates([holding(12183,'Spirit shards',20,10,3,true)], quotes.itemTrades, now, 'rs3')[0], undefined);
+  assert.deepEqual(holdingPriceUpdates([holding(12183,'An item',20,10,7,true)], quotes.itemTrades, now, 'osrs')[0],
+    {unit:25,time:now,method:'Latest instant buy'});
+  const rs3Shard = readPortfolio([holding(12183,'Spirit shards',20,10,3,true)], [], 0, 'rs3').holdings[0];
+  assert.equal(rs3Shard.unit, 25);
+  assert.equal(rs3Shard.automatic, false);
+  assert.equal(readPortfolio([holding(12183,'Another item',20,10,7,true)], [], 0, 'osrs').holdings[0].unit, 20);
+  assert.equal(tradingCapital([{id:12183,quantity:10}], quotes, now, 'rs3'), 250);
+});
+
+test('RS3 quote counts omit Spirit Shards and quote caching preserves their saved price', () => {
+  const holdings = [holding(12183,'Spirit shards',20,10,3,true)];
+  const market = { itemTrades:{12183:[trade(25,now)]}, valuations:{12183:{unit:20,time:now-50,method:'Manual'}} };
+  assert.deepEqual(marketQuoteCounts(holdings, [], market, now), {quoted:0,tracked:0});
+  assert.equal(marketWithFallbacks({12183:[trade(25,now)]}, market, new Set([12183]), now, 'rs3').valuations[12183].unit, 25);
+  assert.deepEqual(marketWithFallbacks({12183:[trade(25,now)]}, market, new Set([12183]), now, 'rs3').itemTrades, {});
 });
 
 test('older backups keep eligible holdings and archive the retired manual balances', () => {
