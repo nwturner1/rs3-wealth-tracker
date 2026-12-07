@@ -1381,7 +1381,7 @@ html.dialog-open {
 }
 #historyEmpty {
   padding: 12px 0;
-  border-block: 1px solid var(--line);
+  border-top: 1px solid var(--line);
 }
 .sales-section {
   margin-top: 24px;

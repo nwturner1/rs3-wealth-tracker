@@ -114,7 +114,11 @@ test('opted out startup never initializes Microsoft or obtains a token', async (
 test('restores only the bound account and keeps access tokens out of application storage/state', async () => {
   const f = fixture();
   await f.auth.start();
-  assert.equal(f.states[0].status, 'restoring');
+  assert.equal(f.states[0].status, 'checking');
+  assert.equal(
+    f.states.some((state) => state.status === 'restoring'),
+    false,
+  );
   assert.equal(f.states.at(-1).status, 'connected');
   assert.equal(await f.auth.getToken(), 'secret-token');
   assert.equal(f.auth.getAccountId(), 'personal.123');

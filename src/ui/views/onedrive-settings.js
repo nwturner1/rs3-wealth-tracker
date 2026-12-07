@@ -14,7 +14,7 @@ export function setupOneDriveBackup({
   const published =
     location.origin === 'https://nwturner1.github.io' &&
     location.pathname.startsWith('/rs3-wealth-tracker/');
-  let authState = { status: 'disconnected' },
+  let authState = { status: 'initializing' },
     cloudState = { enabled: false, pending: false },
     working = false,
     starting = false;
@@ -33,10 +33,13 @@ export function setupOneDriveBackup({
       auth?.getAccountId() &&
       cloudState.accountId !== auth.getAccountId()
     );
+    const checking = ['initializing', 'checking'].includes(authState.status);
     const reconnect =
       enabled &&
       navigator.onLine &&
       !working &&
+      !starting &&
+      !checking &&
       authState.status !== 'restoring' &&
       (wrongAccount ||
         authState.status === 'reconnect' ||
@@ -75,13 +78,15 @@ export function setupOneDriveBackup({
     $('oneDriveStatus').textContent = !published
       ? 'OneDrive sign-in is available on the published tracker.'
       : operationError ||
-        (wrongAccount
-          ? cloudState.message
-          : reconnect
-            ? messages.reconnect
-            : cloudState.message ||
-              messages[cloudState.status] ||
-              messages.off);
+        (enabled && checking
+          ? 'Checking OneDrive connection...'
+          : wrongAccount
+            ? cloudState.message
+            : reconnect
+              ? messages.reconnect
+              : cloudState.message ||
+                messages[cloudState.status] ||
+                messages.off);
     $('oneDrivePending').textContent = cloudState.pending
       ? 'Pending backup saved on this device.'
       : enabled
@@ -252,7 +257,6 @@ export function setupOneDriveBackup({
     async start() {
       if (!published) return;
       starting = true;
-      if (auth.isEnabled() && navigator.onLine) overlay(true);
       try {
         await auth.start();
         await attach();

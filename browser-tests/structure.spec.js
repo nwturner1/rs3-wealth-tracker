@@ -857,6 +857,15 @@ test('History presents current wealth, a useful first-snapshot state and a 2 by 
   await expect(page.locator('#historyEmpty')).toContainText(
     /more history|more snapshots/i,
   );
+  await expect(page.locator('#historyEmpty')).toHaveCSS(
+    'border-bottom-width',
+    '0px',
+  );
+  const sideBySide = page.viewportSize().width >= 900;
+  await expect(page.locator('#history .sales-section')).toHaveCSS(
+    sideBySide ? 'border-left-width' : 'border-top-width',
+    '1px',
+  );
   const cells = page.locator('#salesSummary .sales-totals > div');
   await expect(cells).toHaveCount(4);
   const bounds = await Promise.all(
@@ -1170,3 +1179,27 @@ for (const scenario of [
     await expect(holding.locator('.holding-performance')).toBeHidden();
   });
 }
+
+test('sales card details menu follows expansion state and toggles both ways', async ({
+  page,
+}) => {
+  await nav(page).getByRole('button', { name: 'History', exact: true }).click();
+  const row = page.locator('#salesRows .sales-row').first();
+  const details = row.locator('.sale-details');
+  const menu = row.getByRole('button', { name: /Actions for/ });
+  await details.locator('summary').click();
+  await menu.click();
+  await expect(
+    row.getByRole('button', { name: 'Hide details', exact: true }),
+  ).toBeVisible();
+  await row.getByRole('button', { name: 'Hide details', exact: true }).click();
+  await expect(details).toHaveJSProperty('open', false);
+  await menu.click();
+  await row.getByRole('button', { name: 'View details', exact: true }).click();
+  await expect(details).toHaveJSProperty('open', true);
+  await details.locator('summary').click();
+  await menu.click();
+  await expect(
+    row.getByRole('button', { name: 'View details', exact: true }),
+  ).toBeVisible();
+});

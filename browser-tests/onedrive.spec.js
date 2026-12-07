@@ -65,6 +65,7 @@ test('connecting goes to Microsoft without flashing a reconnect notification', a
   page,
   previewURL,
 }) => {
+  await watchConnectionUi(page);
   const cloud = await openOneDrive(page, previewURL);
   await page.evaluate(() =>
     window.testStorage.setItem('test-redirect-hold', 'yes'),
@@ -78,6 +79,11 @@ test('connecting goes to Microsoft without flashing a reconnect notification', a
     window.testStorage.removeItem('test-redirect-hold'),
   );
   await expect.poll(() => cloud.writes).toBe(1);
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem('test-auth-ui-events') || '[]'),
+    ),
+  ).toEqual([]);
 });
 
 test('reconnecting hides the existing notification while the Microsoft redirect is prepared', async ({
@@ -302,6 +308,96 @@ test('existing remote backup is never overwritten and explicit restore uses curr
   ).toBe(5);
 });
 
+async function watchConnectionUi(page) {
+  await page.addInitScript(() => {
+    const property = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'hidden',
+    );
+    Object.defineProperty(HTMLElement.prototype, 'hidden', {
+      ...property,
+      set(value) {
+        if (
+          !value &&
+          ['oneDriveRestoring', 'oneDriveNotice', 'oneDriveReconnect'].includes(
+            this.id,
+          )
+        ) {
+          const events = JSON.parse(
+            sessionStorage.getItem('test-auth-ui-events') || '[]',
+          );
+          events.push(this.id);
+          sessionStorage.setItem('test-auth-ui-events', JSON.stringify(events));
+        }
+        property.set.call(this, value);
+      },
+    });
+  });
+}
+
+test('saved OneDrive connection checks stay silent on startup, reload, portfolio switches and foreground', async ({
+  page,
+  previewURL,
+}) => {
+  await watchConnectionUi(page);
+  await openOneDrive(page, previewURL, { connected: true, holdAuth: true });
+  await expect(page.locator('#oneDriveRestoring')).toBeHidden();
+  await expect(page.locator('main')).toHaveJSProperty('inert', false);
+  await expect(page.locator('#oneDriveNotice')).toBeHidden();
+  await page.evaluate(() => window.testStorage.removeItem('test-auth-hold'));
+  await expect(page.locator('#oneDriveStatus')).toContainText(
+    'Connected to OneDrive',
+  );
+  await page.reload();
+  await expect(page.locator('#oneDriveStatus')).toContainText(
+    'Connected to OneDrive',
+  );
+  await page.locator('#gameMode').click();
+  await expect(page).toHaveURL(/game=osrs/);
+  await expect(page.locator('#oneDriveStatus')).toContainText(
+    'Connected to OneDrive',
+  );
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('online'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('#oneDriveStatus')).toContainText(
+    'Connected to OneDrive',
+  );
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem('test-auth-ui-events') || '[]'),
+    ),
+  ).toEqual([]);
+});
+
+test('a draft opened during startup credential checking prevents automatic sign-in navigation', async ({
+  page,
+  previewURL,
+}) => {
+  await openOneDrive(page, previewURL, {
+    connected: true,
+    failAuth: true,
+    holdAuth: true,
+  });
+  await openHoldings(page);
+  await editItem(page, 'Coins');
+  const draft = page
+    .getByRole('dialog')
+    .getByLabel('Quantity', { exact: true });
+  await draft.fill('99');
+  await page.evaluate(() => window.testStorage.removeItem('test-auth-hold'));
+  await expect(page.locator('#oneDriveNotice')).toBeVisible();
+  await expect(page.locator('#oneDriveRestoring')).toBeHidden();
+  await expect(draft).toHaveValue('99');
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(window.testStorage.getItem('test-auth-redirects') || '[]'),
+    ),
+  ).toEqual([]);
+});
+
 test('startup SSO attempts one prompt:none redirect, preserves the view and then shows reconnect', async ({
   page,
   previewURL,
@@ -314,11 +410,19 @@ test('startup SSO attempts one prompt:none redirect, preserves the view and then
     failAuth: true,
     holdAuth: true,
   });
+  await expect(page.locator('#oneDriveRestoring')).toBeHidden();
+  await page.evaluate(() => {
+    window.testStorage.setItem('test-redirect-hold', 'yes');
+    window.testStorage.removeItem('test-auth-hold');
+  });
   await expect(page.locator('#oneDriveRestoring')).toHaveText(
     'Restoring OneDrive connection...',
   );
+  await expect(page.locator('#oneDriveRestoring')).toBeVisible();
   await expect(page.locator('main')).toHaveJSProperty('inert', true);
-  await page.evaluate(() => window.testStorage.removeItem('test-auth-hold'));
+  await page.evaluate(() =>
+    window.testStorage.removeItem('test-redirect-hold'),
+  );
   await expect(page.locator('#oneDriveNotice')).toBeVisible();
   expect(
     await page.evaluate(() =>

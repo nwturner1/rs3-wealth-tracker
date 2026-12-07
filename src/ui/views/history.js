@@ -184,9 +184,9 @@ export function createHistoryView({
       ]);
       const actions = overflowMenu(sale.name, [
         {
-          label: 'View details',
+          label: () => (disclosure.open ? 'Hide details' : 'View details'),
           run: () => {
-            disclosure.open = true;
+            disclosure.open = !disclosure.open;
             heading.focus();
           },
         },

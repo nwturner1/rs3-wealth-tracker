@@ -154,7 +154,13 @@ export function createItemRows({
     for (const entry of entries) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = entry.label;
+      const updateLabel = () => {
+        button.textContent =
+          typeof entry.label === 'function' ? entry.label() : entry.label;
+      };
+      updateLabel();
+      if (typeof entry.label === 'function')
+        menu.addEventListener('toggle', updateLabel);
       if (entry.ariaLabel) button.setAttribute('aria-label', entry.ariaLabel);
       if (entry.danger) button.className = 'danger';
       button.onclick = () => closeMenuBeforeAction(menu, trigger, entry.run);

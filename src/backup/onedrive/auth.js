@@ -199,7 +199,7 @@ export function createOneDriveAuth(options = {}) {
     if (!startPromise)
       startPromise = (async () => {
         const epoch = generation;
-        state('restoring');
+        state('checking');
         try {
           const msal = await getClient();
           if (epoch !== generation || !enabled) return;
