@@ -26,7 +26,7 @@ try {
     });
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForFunction(() => document.documentElement.dataset.refreshing === 'false');
-    await page.screenshot({ path: fileURLToPath(new URL(`../screenshots/${name}.png`, import.meta.url)), animations: 'disabled' });
+    await page.screenshot({ path: fileURLToPath(new URL(`../public/screenshots/${name}.png`, import.meta.url)), animations: 'disabled' });
     await context.close();
   }
 } finally {

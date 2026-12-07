@@ -33,6 +33,10 @@ On other platforms, install Chromium and WebKit with `npx playwright install --w
 
 Technical details about price requests are in the [Wiki API notes](wiki-api-notes.md).
 
+On Windows PowerShell systems that block `npm.ps1` or `npx.ps1`, use `npm.cmd` and `npx.cmd` for the commands above.
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, such as `fix: preserve selected Trading tab` or `docs: update backup guidance`.
+
 ## Source and deployment
 
 See the [architecture overview](architecture.md) for module boundaries and the [persistence notes](persistence.md) for local data and concurrency rules.
@@ -41,4 +45,4 @@ See the [architecture overview](architecture.md) for module boundaries and the [
 
 GitHub Actions runs unit tests, the build checks and browser regressions before deploying `dist/`. No source files, documentation, node_modules or development server are deployed. Keep the published OAuth redirect URI unchanged when reorganizing source.
 
-For screenshot capture, build first, then run `node browser-tests/capture-responsive.mjs` or `node browser-tests/capture-install-screenshots.mjs`. Both use the shared static server in `scripts/server.mjs`.
+For screenshot capture, build first, then run `node browser-tests/capture-responsive.mjs` or `node browser-tests/capture-install-screenshots.mjs`. Both use the shared static server in `scripts/server.mjs`. Responsive captures go to ignored `test-results/layouts/`; install captures update `public/screenshots/`. Rebuild after regenerating install screenshots so `dist/` includes them.

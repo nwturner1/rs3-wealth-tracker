@@ -25,9 +25,13 @@ docs/                        Developer and integration documentation
 
 Domain functions calculate values without browser APIs. Portfolio actions read the current portfolio through an explicit reader, build detached proposals, and call the supplied commit boundary. They own undo state and update it only after a successful commit. The persistence boundary delegates validation and the single storage write to the portfolio store, then publishes the committed state. UI handlers schedule backups and redraw after successful actions. See [persistence](persistence.md) for the full ordering and migration rules.
 
-Views receive state readers and explicit callbacks rather than importing mutable application state. Dashboard owns selection/hover state. History owns date-filter handlers. Shared item rows, dialogs, item search and gestures are reused across views and screen sizes. Responsive styling stays in one stylesheet under `public/`.
+Views receive state readers and explicit callbacks rather than importing mutable application state. Dashboard owns selection/hover state. History owns date-filter handlers. Shared item rows, dialogs, item search and gestures are reused across views and screen sizes. Responsive styling stays in one stylesheet under `public/`. Shared dialogs track pointer versus keyboard input so pointer-restored button, summary and select focus has no lingering outline while keyboard focus remains visible. Live-priced position cards share one expanded activity selection; Coins and RS3 Spirit shards have no activity expansion.
 
 Backup parsing and comparison live in `src/backup/format.js`, shared by file and cloud autosave. File access and OneDrive authentication/transport remain separate. The cloud engine handles pending data, retries and conflicts. The OneDrive settings view connects those services to existing controls. Graph ETags, account binding and autosave permission handling retain their existing contracts.
+
+## Navigation state
+
+`src/app.js` coordinates the top-level pages and Trading sub-tabs. Session storage keeps the current page (`rs3-current-page`), last Trading sub-tab (`rs3-trading-page`), holdings filter (`rs3-holdings-filter`) and last specific holding destination (`rs3-holdings-group`). Returning to Trading restores a valid saved sub-tab, defaulting to Market Activity when none is saved. These preferences survive reloads in the same browser session and are shared between game views in that session; they are not part of portfolio backups. Legacy Holdings and trade-group selections are migrated at startup.
 
 ## Build and tests
 
