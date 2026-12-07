@@ -242,6 +242,8 @@ test('dialogs contain keyboard focus, preserve drafts during a quote refresh, an
     const items = JSON.parse(window.testStorage.getItem('rs3-holdings'));
     items[0].automatic = true;
     window.testStorage.setItem('rs3-holdings', JSON.stringify(items));
+    // This scenario needs a new startup quote, rather than a recent cached one.
+    localStorage.removeItem('rs3-market');
   });
   let quote = 110;
   await page.route('https://prices.runescape.wiki/**/latest', (route) =>
@@ -265,7 +267,7 @@ test('dialogs contain keyboard focus, preserve drafts during a quote refresh, an
     ).toBe(true);
   }
   quote = 130;
-  await page.clock.runFor(300001);
+  await page.clock.fastForward(300001);
   await expect.poll(async () => (await stored(page))[0].unit).toBe(130);
   await expect(page.locator('#holdingsList .holding-kind')).toHaveText([
     'Invested',

@@ -24,14 +24,54 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-build
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
-  deploy:
+  browser-tests:
     needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: desktop
+            browser: chromium
+          - project: mobile
+            browser: chromium
+          - project: webkit-mobile
+            browser: webkit
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-test-build
+          path: dist
+      - uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ matrix.browser }}-${{ hashFiles('package-lock.json') }}
+      - name: Install browser system dependencies
+        run: npx playwright install-deps ${{ matrix.browser }}
+      - name: Install browser on cache miss
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install ${{ matrix.browser }}
+      - name: Run browser project without rebuilding
+        run: npx playwright test --project=${{ matrix.project }}
+  deploy:
+    needs: [build, browser-tests]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

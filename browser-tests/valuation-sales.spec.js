@@ -97,9 +97,7 @@ test('cached repricing cannot persist an unsafe aggregate total', async ({
   });
   await page.route('https://**/*latest*', (route) => route.abort());
   await page.reload();
-  await page.waitForFunction(
-    () => document.documentElement.dataset.refreshing === 'false',
-  );
+  await expect(page.locator('#app')).toBeVisible();
   expect((await holdings(page)).map((item) => item.unit)).toEqual([1, 1, 1]);
 });
 
@@ -119,6 +117,11 @@ test('midpoint, manual override and unknown prices persist; missing refresh reta
   await page.route('https://**/*latest*', (route) =>
     route.fulfill({ json: { data: {} } }),
   );
+  await page.evaluate(() => {
+    const market = JSON.parse(localStorage.getItem('rs3-market'));
+    market.at = Date.now() - 300000;
+    localStorage.setItem('rs3-market', JSON.stringify(market));
+  });
   await page.reload();
   await page.waitForFunction(
     () => document.documentElement.dataset.refreshing === 'false',

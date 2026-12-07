@@ -223,6 +223,7 @@ test('instant buy and sell prices retain exact comma-separated GP values', async
       },
     }),
   );
+  await page.evaluate(() => localStorage.removeItem('rs3-market'));
   await page.reload();
   await page.waitForFunction(
     () => document.documentElement.dataset.refreshing === 'false',
@@ -273,6 +274,7 @@ test('Market Activity includes valid quotes below 1,000 GP', async ({
       },
     }),
   );
+  await page.evaluate(() => localStorage.removeItem('rs3-market'));
   await page.reload();
   await page.waitForFunction(
     () => document.documentElement.dataset.refreshing === 'false',
@@ -360,6 +362,7 @@ test('only one item card expands and its existing controls do not toggle activit
     });
     window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
   });
+  await page.evaluate(() => localStorage.removeItem('rs3-market'));
   await page.reload();
   await page.waitForFunction(
     () => document.documentElement.dataset.refreshing === 'false',
