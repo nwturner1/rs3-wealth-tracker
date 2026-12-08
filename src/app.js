@@ -185,7 +185,6 @@ async function refresh({ automatic = false } = {}) {
   }
   busy = true;
   document.documentElement.dataset.refreshing = 'true';
-  status('Checking Wiki prices…');
   try {
     const latest = (await marketData.latest()).data;
     if (!latest || typeof latest !== 'object' || Array.isArray(latest))
