@@ -113,8 +113,10 @@ button {
   padding: 8px 12px;
   cursor: pointer;
 }
-button:hover {
-  background: var(--line);
+@media (hover: hover) {
+  button:hover {
+    background: var(--line);
+  }
 }
 button:active {
   opacity: 0.75;
