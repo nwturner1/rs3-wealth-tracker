@@ -489,6 +489,12 @@ test('mobile navigation uses a floating glass pill without changing icon geometr
       probe.remove();
       return inset;
     });
+    const simulatedIphoneGap = await navigation.evaluate((element) => {
+      element.style.setProperty('--app-nav-safe-area-bottom', '34px');
+      const gap = innerHeight - element.getBoundingClientRect().bottom;
+      element.style.removeProperty('--app-nav-safe-area-bottom');
+      return gap;
+    });
     const styles = await navigation.evaluate((element) => {
       const style = getComputedStyle(element);
       const selected = getComputedStyle(
@@ -543,9 +549,10 @@ test('mobile navigation uses a floating glass pill without changing icon geometr
     expect(bounds.x).toBeGreaterThanOrEqual(16);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(374);
     expect(844 - bounds.y - bounds.height).toBeCloseTo(
-      Math.max(12, safeAreaBottom - 20),
+      Math.max(12, safeAreaBottom - 10),
       0,
     );
+    expect(simulatedIphoneGap).toBeCloseTo(24, 0);
     expect(styles.borderRadius).toBe('999px');
     expect(styles.selectedBorderRadius).toBe('999px');
     expect(styles.iconWidth).toBe('20px');
