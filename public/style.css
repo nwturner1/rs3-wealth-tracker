@@ -791,6 +791,11 @@ summary {
   display: block;
   padding-top: 8px;
 }
+.sale-price-guide {
+  display: block;
+  padding-top: 8px;
+  font-size: 13px;
+}
 .sales-row > .item-actions {
   position: absolute;
   top: 12px;

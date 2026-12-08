@@ -12,7 +12,7 @@ export function itemImageSource(id, game) {
 export function createItemImagePreloader({
   document = globalThis.document,
 } = {}) {
-  const requested = new Set();
+  const requested = new Map();
   return (portfolios) => {
     for (const id of ['rs3', 'osrs']) {
       const portfolio = portfolios[id];
@@ -25,13 +25,13 @@ export function createItemImagePreloader({
       ]) {
         const source = itemImageSource(item.id, game);
         if (requested.has(source)) continue;
-        requested.add(source);
-        const link = document.createElement('link');
-        link.rel = 'preload';
-        link.as = 'image';
-        link.referrerPolicy = 'no-referrer';
-        link.href = source;
-        document.head.append(link);
+        // Retain detached images to warm the cache without immediate-use preload hints.
+        const image = document.createElement('img');
+        image.loading = 'eager';
+        image.decoding = 'async';
+        image.referrerPolicy = 'no-referrer';
+        requested.set(source, image);
+        image.src = source;
       }
     }
   };

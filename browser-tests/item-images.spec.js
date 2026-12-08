@@ -57,16 +57,17 @@ for (const active of ['rs3', 'osrs']) {
         ),
       )
       .toBe(true);
-    const links = page.locator('head link[rel="preload"][as="image"]');
-    await expect(links).toHaveCount(3);
+    await expect(
+      page.locator('head link[rel="preload"][as="image"]'),
+    ).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: /portfolio. Switch to/ }),
     ).toBeEnabled();
-    expect(
-      await links.evaluateAll(
-        (links) => new Set(links.map((link) => link.href)).size,
-      ),
-    ).toBe(3);
+    const inactive =
+      active === 'rs3'
+        ? 'm=itemdb_oldschool/obj_sprite.gif?id=4151'
+        : 'm=itemdb_rs/obj_sprite.gif?id=1044';
+    expect(images.filter((url) => url.includes(inactive))).toHaveLength(1);
   });
 }
 

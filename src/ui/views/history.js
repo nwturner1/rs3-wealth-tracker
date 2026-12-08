@@ -167,8 +167,18 @@ export function createHistoryView({
       proceeds.className = 'position-value';
       identity.append(sale.quantity.toLocaleString() + ' sold · ', time);
       result.append(proceeds, outcome);
-      heading.append(itemRow(sale, identity, result));
+      const saleItem = itemRow(sale, identity, result),
+        priceGuide = saleItem.querySelector('.item-label a');
+      if (priceGuide) {
+        const name = document.createElement('span');
+        name.textContent = priceGuide.textContent;
+        priceGuide.replaceWith(name);
+        priceGuide.className = 'sale-price-guide';
+        priceGuide.textContent = 'View price guide';
+      }
+      heading.append(saleItem);
       disclosure.append(heading, note);
+      if (priceGuide) disclosure.append(priceGuide);
       const proceedsDetails = Object.hasOwn(sale, 'tax')
         ? [
             ['Gross proceeds', money(sale.price * sale.quantity)],

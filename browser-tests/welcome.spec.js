@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const game of ['rs3', 'osrs']) {
-  test(`${game} example previews cash and sales without saving a real portfolio`, async ({
+  test(`${game} example previews cash, sales and a wealth graph without saving a real portfolio`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 760 });
@@ -30,6 +30,17 @@ for (const game of ['rs3', 'osrs']) {
       .getByRole('navigation', { name: 'Views' })
       .getByRole('button', { name: 'History', exact: true })
       .click();
+    await expect(page.locator('#historyChart')).toBeVisible();
+    await expect(page.locator('#historyChart polyline')).toHaveCount(1);
+    await expect(page.locator('#historyEmpty')).toBeHidden();
+    await page.getByText('Recent snapshots', { exact: true }).click();
+    await expect(page.locator('#historyRows .hist')).toHaveCount(7);
+    expect(
+      await page.evaluate(
+        (game) => window.testStorage.getItem(game + '-history'),
+        game,
+      ),
+    ).toBeNull();
     await expect(page.locator('#salesRows > li')).toHaveCount(3);
     await expect(page.locator('#salesSummary')).toBeVisible();
     await expect(page.locator('#exampleNotice')).toBeVisible();

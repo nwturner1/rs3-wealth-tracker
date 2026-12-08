@@ -1,5 +1,8 @@
 const CACHE = 'rs3-wealth-standalone-__VERSION__';
 const FILES = __PRECACHE__;
+const PRECACHED = new Set(
+  FILES.map((path) => new URL(path, self.registration.scope).href),
+);
 self.addEventListener('install', (event) =>
   event.waitUntil(
     caches
@@ -32,7 +35,8 @@ self.addEventListener('fetch', (event) => {
     url.origin !== location.origin ||
     url.pathname.startsWith('/api/') ||
     url.pathname.endsWith('/redirect.html') ||
-    url.pathname.endsWith('/vendor/msal-redirect.js')
+    url.pathname.endsWith('/vendor/msal-redirect.js') ||
+    (event.request.mode !== 'navigate' && !PRECACHED.has(url.href))
   )
     return;
   event.respondWith(
@@ -40,15 +44,11 @@ self.addEventListener('fetch', (event) => {
       event.request,
       event.request.mode === 'navigate' ? { cache: 'no-cache' } : undefined,
     ).catch(() =>
-      caches
-        .match(event.request)
-        .then(
-          (response) =>
-            response ||
-            (event.request.mode === 'navigate'
-              ? caches.match('./')
-              : Response.error()),
-        ),
+      caches.match(event.request).then(async (response) => {
+        if (response) return response;
+        if (event.request.mode === 'navigate') return caches.match('./');
+        throw new Error('No cached response is available.');
+      }),
     ),
   );
 });

@@ -19,3 +19,18 @@ for (const game of ['rs3', 'osrs'])
     for (const sale of portfolio.sales)
       assert.equal(sale.tax, saleAmounts({ ...sale, game }).tax);
   });
+
+for (const game of ['rs3', 'osrs'])
+  test(`${game} example includes chronological daily snapshots for a useful graph`, () => {
+    const { history } = validatePortfolioData(examples[game], game);
+    assert(history.length >= 7);
+    assert(new Set(history.map((entry) => entry.value)).size > 1);
+    history.forEach((entry, index) => {
+      assert(Number.isSafeInteger(entry.value) && entry.value > 0);
+      if (index)
+        assert.equal(
+          Date.parse(entry.date) - Date.parse(history[index - 1].date),
+          86400000,
+        );
+    });
+  });

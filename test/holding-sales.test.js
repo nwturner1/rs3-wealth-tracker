@@ -498,6 +498,9 @@ class Element {
   }
   addEventListener() {}
   focus() {}
+  querySelector() {
+    return null;
+  }
   replaceChildren(...children) {
     this.children = children;
   }

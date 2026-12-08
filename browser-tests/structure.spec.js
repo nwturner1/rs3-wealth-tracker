@@ -382,7 +382,7 @@ for (const scenario of [
   });
 }
 
-test('only one item card expands and its existing controls do not toggle activity', async ({
+test('trading cards expand independently and retain expansion through edits', async ({
   page,
 }) => {
   await page.evaluate(() => {
@@ -396,6 +396,15 @@ test('only one item card expands and its existing controls do not toggle activit
       automatic: false,
     });
     window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
+    const flips = JSON.parse(window.testStorage.getItem('rs3-flips'));
+    flips.push({
+      id: 1044,
+      name: 'Test hat',
+      quantity: 1,
+      buy: null,
+      target: null,
+    });
+    window.testStorage.setItem('rs3-flips', JSON.stringify(flips));
   });
   await page.evaluate(() => localStorage.removeItem('rs3-market'));
   await page.reload();
@@ -410,6 +419,22 @@ test('only one item card expands and its existing controls do not toggle activit
   const flipToggle = flip.locator('.item-activity-toggle');
   await flip.locator('.position-summary').click();
   await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
+  const otherFlip = page
+    .locator('#flipEditor .flip-row')
+    .filter({ hasText: 'Test hat' });
+  await otherFlip.locator('.position-summary').click();
+  await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(otherFlip.locator('.item-activity-toggle')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await otherFlip.locator('.position-summary').click();
+  await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(otherFlip.locator('.item-activity-toggle')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await otherFlip.locator('.position-summary').click();
 
   await flip
     .getByRole('button', { name: 'Actions for Santa hat', exact: true })
@@ -425,7 +450,16 @@ test('only one item card expands and its existing controls do not toggle activit
   await holdingToggle.focus();
   await page.keyboard.press('Enter');
   await expect(holdingToggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(flipToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
+  const otherHolding = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Test hat' });
+  await otherHolding.locator('.position-summary').click();
+  await expect(holdingToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(otherHolding.locator('.item-activity-toggle')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
 
   await holding
     .getByRole('button', { name: 'Actions for Santa hat', exact: true })
@@ -450,6 +484,11 @@ test('only one item card expands and its existing controls do not toggle activit
     'true',
   );
   await expect(updatedHolding.locator('.quote-details time')).toHaveCount(2);
+  await expect(otherHolding.locator('.item-activity-toggle')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('Coins and RS3 Spirit Shards have no expandable market activity', async ({
@@ -1202,4 +1241,23 @@ test('sales card details menu follows expansion state and toggles both ways', as
   await expect(
     row.getByRole('button', { name: 'View details', exact: true }),
   ).toBeVisible();
+});
+
+test('sales disclosures keep the price guide link outside the summary', async ({
+  page,
+}) => {
+  await nav(page).getByRole('button', { name: 'History', exact: true }).click();
+  const row = page.locator('#salesRows .sales-row').first(),
+    disclosure = row.locator('.sale-details'),
+    heading = disclosure.locator(':scope > summary');
+  await expect(
+    heading.locator('a,button,input,select,textarea,[tabindex]'),
+  ).toHaveCount(0);
+  await expect(
+    row.getByRole('link', { name: 'View price guide' }),
+  ).toBeHidden();
+  await heading.click();
+  await expect(
+    row.getByRole('link', { name: 'View price guide' }),
+  ).toHaveAttribute('href', 'https://prices.runescape.wiki/rs/item/1044');
 });

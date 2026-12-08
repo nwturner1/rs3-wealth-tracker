@@ -32,7 +32,7 @@ export function createItemRows({
   getMarket = () => null,
   document = globalThis.document,
 }) {
-  let expandedActivityKey = null;
+  const expandedActivityKeys = new Set();
   const activityState = new WeakMap();
   const tradeTimeFormat = new Intl.DateTimeFormat(undefined, {
     year: 'numeric',
@@ -76,12 +76,13 @@ export function createItemRows({
     panel.append(list);
   }
   function toggleActivity(key) {
-    expandedActivityKey = expandedActivityKey === key ? null : key;
+    if (expandedActivityKeys.has(key)) expandedActivityKeys.delete(key);
+    else expandedActivityKeys.add(key);
     document
       .querySelectorAll('.position-row[data-activity-key]')
       .forEach((row) => {
         const state = activityState.get(row);
-        if (state) state.update(expandedActivityKey === state.key);
+        if (state?.key === key) state.update(expandedActivityKeys.has(key));
       });
   }
   function appendItemActivity(row) {
@@ -302,7 +303,7 @@ export function createItemRows({
           return;
         toggleActivity(activityKey);
       });
-      updateActivity(expandedActivityKey === activityKey);
+      updateActivity(expandedActivityKeys.has(activityKey));
     }
     return row;
   }
