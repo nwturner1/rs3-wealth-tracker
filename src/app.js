@@ -561,7 +561,6 @@ document.addEventListener(
 document.addEventListener(
   'touchstart',
   (event) => {
-    dismissingMenuRow = null;
     if (!(event.target instanceof Element)) return;
 
     if (closeOutsideItemMenus(event.target)) {

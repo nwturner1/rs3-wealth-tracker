@@ -721,6 +721,53 @@ test('tapping outside an overflow menu closes it with short and long item lists'
   }
 });
 
+test('dismissing an item menu on another card does not expand that card', async ({
+  page,
+  isMobile,
+}) => {
+  await page.evaluate(() => {
+    const holdings = JSON.parse(window.testStorage.getItem('rs3-holdings'));
+    holdings.push({
+      id: 1050,
+      name: 'Santa hat',
+      category: 0,
+      quantity: 1,
+      unit: 1800,
+      automatic: false,
+    });
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
+  });
+  await page.reload();
+  await page.waitForFunction(
+    () => document.documentElement.dataset.refreshing === 'false',
+  );
+  await openHoldings(page);
+
+  const first = page
+      .locator('#holdingsList .holding')
+      .filter({ hasText: 'Test hat' }),
+    second = page
+      .locator('#holdingsList .holding')
+      .filter({ hasText: 'Santa hat' }),
+    trigger = first.getByRole('button', {
+      name: 'Actions for Test hat',
+      exact: true,
+    });
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+  const summary = second.locator('.position-summary');
+  if (isMobile) await summary.tap();
+  else await summary.click();
+
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(second.locator('.item-activity-toggle')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(second).not.toHaveClass(/activity-expanded/);
+});
+
 test('choosing a dropdown option clears focus from the closed control', async ({
   page,
 }) => {
