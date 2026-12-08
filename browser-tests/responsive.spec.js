@@ -471,3 +471,120 @@ for (const width of [320, 390, 768, 1280]) {
     }
   });
 }
+
+test('mobile navigation uses a floating glass pill without changing icon geometry', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    const navigation = nav(page);
+    const bounds = await navigation.boundingBox();
+    const styles = await navigation.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const selected = getComputedStyle(
+        element.querySelector('button.selected'),
+      );
+      const icon = getComputedStyle(element.querySelector('svg'));
+      const alpha = (color) => {
+        const match = color.match(
+          /\/\s*([\d.]+%?)\s*\)$|^rgba\([^)]*,\s*([\d.]+)\)$/,
+        );
+        const value = match ? match[1] || match[2] : '1';
+        return Number.parseFloat(value) / (value.endsWith('%') ? 100 : 1);
+      };
+      const channels = (color) => {
+        const colorMix = color.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/);
+        if (colorMix) return colorMix.slice(1).map(Number);
+
+        const hexMatch = color.match(/^#([a-f\d]{3}|[a-f\d]{6})$/i);
+        if (!hexMatch) return null;
+        const hex =
+          hexMatch[1].length === 3
+            ? [...hexMatch[1]].map((channel) => channel + channel).join('')
+            : hexMatch[1];
+        return [0, 2, 4].map(
+          (index) => Number.parseInt(hex.slice(index, index + 2), 16) / 255,
+        );
+      };
+      const backgroundChannels = channels(style.backgroundColor);
+      const panelChannels = channels(
+        getComputedStyle(document.documentElement).getPropertyValue('--panel'),
+      );
+      return {
+        position: style.position,
+        borderRadius: style.borderRadius,
+        backgroundColor: style.backgroundColor,
+        backgroundAlpha: alpha(style.backgroundColor),
+        backgroundHasGlassTint: backgroundChannels?.some(
+          (channel, index) => Math.abs(channel - panelChannels[index]) > 0.02,
+        ),
+        selectedBackgroundAlpha: alpha(selected.backgroundColor),
+        backdropFilter: style.backdropFilter,
+        supportsBlur:
+          CSS.supports('backdrop-filter', 'blur(1px)') ||
+          CSS.supports('-webkit-backdrop-filter', 'blur(1px)'),
+        selectedBorderRadius: selected.borderRadius,
+        iconWidth: icon.width,
+        iconHeight: icon.height,
+      };
+    });
+
+    expect(styles.position).toBe('fixed');
+    expect(bounds.x).toBeGreaterThanOrEqual(16);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(374);
+    expect(844 - bounds.y - bounds.height).toBeGreaterThanOrEqual(12);
+    expect(styles.borderRadius).toBe('999px');
+    expect(styles.selectedBorderRadius).toBe('999px');
+    expect(styles.iconWidth).toBe('20px');
+    expect(styles.iconHeight).toBe('20px');
+    if (styles.supportsBlur) {
+      expect(styles.backgroundHasGlassTint).toBe(true);
+      expect(styles.backdropFilter).toContain('blur(1px)');
+      expect(
+        styles.backgroundAlpha,
+        styles.backgroundColor,
+      ).toBeGreaterThanOrEqual(0.68);
+      expect(styles.backgroundAlpha).toBeLessThanOrEqual(0.72);
+      expect(styles.selectedBackgroundAlpha).toBeGreaterThanOrEqual(0.16);
+      expect(styles.selectedBackgroundAlpha).toBeLessThanOrEqual(0.2);
+    } else {
+      expect(styles.backdropFilter).toBe('none');
+      expect(styles.backgroundAlpha).toBe(1);
+      expect(styles.selectedBackgroundAlpha).toBe(1);
+    }
+  }
+
+  await nav(page).getByRole('button', { name: 'History', exact: true }).click();
+  await expect(page.locator('#history')).toBeVisible();
+  await expect(
+    nav(page).getByRole('button', { name: 'History', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
+
+  await page.setViewportSize({ width: 768, height: 844 });
+  const desktopStyles = await nav(page).evaluate((element) => {
+    const style = getComputedStyle(element);
+    const selected = getComputedStyle(element.querySelector('button.selected'));
+    const icon = getComputedStyle(element.querySelector('svg'));
+    return {
+      position: style.position,
+      backgroundColor: style.backgroundColor,
+      borderRadius: style.borderRadius,
+      boxShadow: style.boxShadow,
+      backdropFilter: style.backdropFilter,
+      selectedBackgroundColor: selected.backgroundColor,
+      selectedBorderRadius: selected.borderRadius,
+      iconWidth: icon.width,
+      iconHeight: icon.height,
+    };
+  });
+  expect(desktopStyles.position).toBe('static');
+  expect(desktopStyles.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  expect(desktopStyles.borderRadius).toBe('0px');
+  expect(desktopStyles.boxShadow).toBe('none');
+  expect(desktopStyles.backdropFilter).toBe('none');
+  expect(desktopStyles.selectedBackgroundColor).not.toContain(' / ');
+  expect(desktopStyles.selectedBorderRadius).toBe('8px');
+  expect(desktopStyles.iconWidth).toBe('18px');
+  expect(desktopStyles.iconHeight).toBe('18px');
+});
