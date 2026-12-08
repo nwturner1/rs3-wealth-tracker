@@ -334,7 +334,12 @@ button.danger {
 }
 .slice {
   cursor: pointer;
-  transition: opacity 0.12s;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .slice {
+    transition: opacity 0.12s;
+  }
 }
 .slice:focus {
   outline: none;
