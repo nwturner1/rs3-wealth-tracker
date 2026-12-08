@@ -542,7 +542,10 @@ test('mobile navigation uses a floating glass pill without changing icon geometr
     expect(styles.position).toBe('fixed');
     expect(bounds.x).toBeGreaterThanOrEqual(16);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(374);
-    expect(844 - bounds.y - bounds.height).toBeCloseTo(safeAreaBottom, 0);
+    expect(844 - bounds.y - bounds.height).toBeCloseTo(
+      Math.max(12, safeAreaBottom - 20),
+      0,
+    );
     expect(styles.borderRadius).toBe('999px');
     expect(styles.selectedBorderRadius).toBe('999px');
     expect(styles.iconWidth).toBe('20px');

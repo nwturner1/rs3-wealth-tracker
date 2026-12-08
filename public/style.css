@@ -232,7 +232,8 @@ button.danger {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   position: fixed;
-  inset: auto max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+  inset: auto max(16px, env(safe-area-inset-right))
+    max(12px, calc(env(safe-area-inset-bottom) - 20px))
     max(16px, env(safe-area-inset-left));
   z-index: 5;
   padding: 5px 6px;
