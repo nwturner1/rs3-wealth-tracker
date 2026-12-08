@@ -528,26 +528,53 @@ async function loadExample() {
 $('undoFlipRemove').onclick = undoFlipRemove;
 $('undoRemove').onclick = undoRemove;
 const tabs = document.querySelectorAll('#app button[data-page]');
+let dismissingMenuRow = null;
+
+function closeOutsideItemMenus(target) {
+  let closed = false;
+
+  document.querySelectorAll('.item-actions[open]').forEach((menu) => {
+    if (!menu.contains(target)) {
+      menu.open = false;
+      closed = true;
+    }
+  });
+
+  return closed;
+}
+
+document.addEventListener(
+  'pointerdown',
+  (event) => {
+    dismissingMenuRow = null;
+
+    if (!event.isPrimary || event.button !== 0) return;
+    if (!(event.target instanceof Element)) return;
+
+    if (closeOutsideItemMenus(event.target)) {
+      dismissingMenuRow = event.target.closest('.position-row');
+    }
+  },
+  true,
+);
+
 document.addEventListener(
   'click',
   (event) => {
-    const outsideMenus = [
-      ...document.querySelectorAll('.item-actions[open]'),
-    ].filter((menu) => !menu.contains(event.target));
+    if (!(event.target instanceof Element)) return;
 
-    if (!outsideMenus.length) return;
-
-    outsideMenus.forEach((menu) => {
-      menu.open = false;
-    });
-
+    const closed = closeOutsideItemMenus(event.target);
     const row = event.target.closest('.position-row');
-
     const interactive = event.target.closest(
-      'a, button, summary, input, select, textarea',
+      'a, button, summary, input, select, textarea, .item-actions',
     );
 
-    if (row && !interactive) {
+    const dismissing =
+      closed || (event.detail !== 0 && row && row === dismissingMenuRow);
+
+    dismissingMenuRow = null;
+
+    if (dismissing && row && !interactive) {
       event.preventDefault();
       event.stopPropagation();
     }

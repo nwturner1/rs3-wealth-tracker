@@ -297,7 +297,7 @@ export function createItemRows({
         if (
           event.defaultPrevented ||
           event.target.closest(
-            'a,button,summary,input,select,textarea,[contenteditable="true"]',
+            'a,button,summary,input,select,textarea,.item-actions,[contenteditable="true"]',
           )
         )
           return;
