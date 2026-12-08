@@ -685,6 +685,42 @@ test('tapping an overflow trigger twice clears its mobile highlight', async ({
   await expect(actions).toHaveCSS('color', color);
 });
 
+test('tapping outside an overflow menu closes it with short and long item lists', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Touch interaction regression');
+  await openHoldings(page);
+
+  for (const count of [3, 12]) {
+    await page.evaluate((count) => {
+      const item = JSON.parse(window.testStorage.getItem('rs3-holdings'))[0];
+      window.testStorage.setItem(
+        'rs3-holdings',
+        JSON.stringify(
+          Array.from({ length: count }, (_, index) => ({
+            ...item,
+            id: 3000 + index,
+            name: 'Outside test ' + index,
+          })),
+        ),
+      );
+    }, count);
+    await page.reload();
+    await openHoldings(page);
+
+    const trigger = page.getByRole('button', {
+      name: 'Actions for Outside test 0',
+      exact: true,
+    });
+    await trigger.tap();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+    await page.locator('.trading-heading h2').tap();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  }
+});
+
 test('choosing a dropdown option clears focus from the closed control', async ({
   page,
 }) => {

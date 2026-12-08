@@ -559,6 +559,19 @@ document.addEventListener(
 );
 
 document.addEventListener(
+  'touchstart',
+  (event) => {
+    dismissingMenuRow = null;
+    if (!(event.target instanceof Element)) return;
+
+    if (closeOutsideItemMenus(event.target)) {
+      dismissingMenuRow = event.target.closest('.position-row');
+    }
+  },
+  true,
+);
+
+document.addEventListener(
   'click',
   (event) => {
     if (!(event.target instanceof Element)) return;
@@ -569,8 +582,7 @@ document.addEventListener(
       'a, button, summary, input, select, textarea, .item-actions',
     );
 
-    const dismissing =
-      closed || (event.detail !== 0 && row && row === dismissingMenuRow);
+    const dismissing = closed || (row && row === dismissingMenuRow);
 
     dismissingMenuRow = null;
 

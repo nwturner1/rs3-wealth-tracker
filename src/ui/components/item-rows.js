@@ -141,43 +141,39 @@ export function createItemRows({
     return row;
   }
   function overflowMenu(name, entries) {
-    const menu = document.createElement('details'),
-      trigger = document.createElement('summary'),
+    const menu = document.createElement('div'),
+      trigger = document.createElement('button'),
       list = document.createElement('span');
     menu.className = 'item-actions';
-    menu.setAttribute('name', 'item-actions');
     trigger.className = 'overflow-trigger edit-position';
+    trigger.type = 'button';
     trigger.textContent = '⋯';
-    trigger.setAttribute('role', 'button');
     trigger.setAttribute('aria-label', 'Actions for ' + name);
+    trigger.setAttribute('aria-haspopup', 'menu');
     list.className = 'overflow-options';
     trigger.setAttribute('aria-expanded', 'false');
-    for (const entry of entries) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      const updateLabel = () => {
-        button.textContent =
-          typeof entry.label === 'function' ? entry.label() : entry.label;
-      };
-      updateLabel();
-      if (typeof entry.label === 'function')
-        menu.addEventListener('toggle', updateLabel);
-      if (entry.ariaLabel) button.setAttribute('aria-label', entry.ariaLabel);
-      if (entry.danger) button.className = 'danger';
-      button.onclick = () => closeMenuBeforeAction(menu, trigger, entry.run);
-      list.append(button);
-    }
-    menu.append(trigger, list);
-    menu.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        menu.open = false;
-        trigger.focus();
-      }
+    const dynamicLabels = [];
+    Object.defineProperty(menu, 'open', {
+      configurable: true,
+      get: () =>
+        typeof menu.hasAttribute === 'function'
+          ? menu.hasAttribute('open')
+          : Boolean(menu._open),
+      set: (open) => setMenuOpen(Boolean(open)),
     });
-    menu.addEventListener('toggle', () => {
-      trigger.setAttribute('aria-expanded', String(menu.open));
-      if (!menu.open) return;
+    const setMenuOpen = (open) => {
+      menu._open = open;
+      if (typeof menu.setAttribute === 'function') {
+        if (open) menu.setAttribute('open', '');
+        else if (typeof menu.removeAttribute === 'function')
+          menu.removeAttribute('open');
+      }
+      trigger.setAttribute('aria-expanded', String(open));
+      if (!open) return;
+
+      document.querySelectorAll('.item-actions[open]').forEach((other) => {
+        if (other !== menu) other.open = false;
+      });
       menu.classList.remove('opens-up');
       list.style.maxHeight = '';
       const viewport = window.visualViewport,
@@ -199,6 +195,34 @@ export function createItemRows({
       const opensUp = bounds.height > below && above > below;
       menu.classList.toggle('opens-up', opensUp);
       list.style.maxHeight = Math.floor(opensUp ? above : below) + 'px';
+      dynamicLabels.forEach((updateLabel) => updateLabel());
+    };
+    for (const entry of entries) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      const updateLabel = () => {
+        button.textContent =
+          typeof entry.label === 'function' ? entry.label() : entry.label;
+      };
+      updateLabel();
+      if (typeof entry.label === 'function') dynamicLabels.push(updateLabel);
+      if (entry.ariaLabel) button.setAttribute('aria-label', entry.ariaLabel);
+      if (entry.danger) button.className = 'danger';
+      button.onclick = () => closeMenuBeforeAction(menu, trigger, entry.run);
+      list.append(button);
+    }
+    menu.append(trigger, list);
+    trigger.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setMenuOpen(!menu.open);
+    });
+    menu.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        menu.open = false;
+        trigger.focus();
+      }
     });
     return menu;
   }
