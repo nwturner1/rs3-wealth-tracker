@@ -528,11 +528,32 @@ async function loadExample() {
 $('undoFlipRemove').onclick = undoFlipRemove;
 $('undoRemove').onclick = undoRemove;
 const tabs = document.querySelectorAll('#app button[data-page]');
-document.addEventListener('click', (event) => {
-  document.querySelectorAll('.item-actions[open]').forEach((menu) => {
-    if (!menu.contains(event.target)) menu.open = false;
-  });
-});
+document.addEventListener(
+  'click',
+  (event) => {
+    const outsideMenus = [
+      ...document.querySelectorAll('.item-actions[open]'),
+    ].filter((menu) => !menu.contains(event.target));
+
+    if (!outsideMenus.length) return;
+
+    outsideMenus.forEach((menu) => {
+      menu.open = false;
+    });
+
+    const row = event.target.closest('.position-row');
+
+    const interactive = event.target.closest(
+      'a, button, summary, input, select, textarea',
+    );
+
+    if (row && !interactive) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  },
+  true,
+);
 document.addEventListener('change', (event) => {
   if (event.target.matches('select')) event.target.blur();
 });
