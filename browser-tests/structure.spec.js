@@ -1,8 +1,11 @@
 import { test, expect, openHoldings } from './fixtures.js';
 
 const nav = (page) => page.getByRole('navigation', { name: 'Views' });
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
+test.beforeEach(async ({ page }, testInfo) => {
+  const includeSecondHolding =
+    testInfo.title ===
+    'dismissing an item menu on another card does not expand that card';
+  await page.addInitScript((includeSecondHolding) => {
     if (window.testStorage.getItem('rs3-holdings')) return;
     const today = new Date(),
       day = [
@@ -10,20 +13,27 @@ test.beforeEach(async ({ page }) => {
         String(today.getMonth() + 1).padStart(2, '0'),
         String(today.getDate()).padStart(2, '0'),
       ].join('-');
-    window.testStorage.setItem(
-      'rs3-holdings',
-      JSON.stringify([
-        {
-          id: 1044,
-          name: 'Test hat',
-          category: 4,
-          quantity: 3,
-          unit: 100,
-          cost: 80,
-          automatic: false,
-        },
-      ]),
-    );
+    const holdings = [
+      {
+        id: 1044,
+        name: 'Test hat',
+        category: 4,
+        quantity: 3,
+        unit: 100,
+        cost: 80,
+        automatic: false,
+      },
+    ];
+    if (includeSecondHolding)
+      holdings.push({
+        id: 1050,
+        name: 'Santa hat',
+        category: 0,
+        quantity: 1,
+        unit: 1800,
+        automatic: false,
+      });
+    window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
     window.testStorage.setItem(
       'rs3-flips',
       JSON.stringify([
@@ -49,7 +59,7 @@ test.beforeEach(async ({ page }) => {
         },
       ]),
     );
-  });
+  }, includeSecondHolding);
   await page.route('https://**/*', (route) => {
     if (route.request().url().includes('/latest')) {
       const time = Math.floor(Date.now() / 1000);
@@ -725,22 +735,6 @@ test('dismissing an item menu on another card does not expand that card', async 
   page,
   isMobile,
 }) => {
-  await page.evaluate(() => {
-    const holdings = JSON.parse(window.testStorage.getItem('rs3-holdings'));
-    holdings.push({
-      id: 1050,
-      name: 'Santa hat',
-      category: 0,
-      quantity: 1,
-      unit: 1800,
-      automatic: false,
-    });
-    window.testStorage.setItem('rs3-holdings', JSON.stringify(holdings));
-  });
-  await page.reload();
-  await page.waitForFunction(
-    () => document.documentElement.dataset.refreshing === 'false',
-  );
   await openHoldings(page);
 
   const first = page
