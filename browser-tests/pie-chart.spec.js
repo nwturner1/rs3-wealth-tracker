@@ -23,6 +23,20 @@ test('pie slice opacity transitions are limited to hover devices', async ({
   );
 });
 
+test('pie slice opacity transitions stay immediate in compact layouts', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const supportsHover = await page.evaluate(
+    () => matchMedia('(hover: hover)').matches,
+  );
+  test.skip(!supportsHover, 'browser does not support hover input');
+  await expect(page.locator('#pie .slice')).toHaveCSS(
+    'transition-duration',
+    '0s',
+  );
+});
+
 test('pie slices suppress the touch tap highlight', async ({
   page,
   isMobile,

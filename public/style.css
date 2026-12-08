@@ -336,7 +336,7 @@ button.danger {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) {
+@media (hover: hover) and (min-width: 641px) {
   .slice {
     transition: opacity 0.12s;
   }
