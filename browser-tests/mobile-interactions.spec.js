@@ -213,9 +213,10 @@ for (const [view, list, key] of [
       await page
         .getByRole('button', { name: 'Enable test autosave', exact: true })
         .click();
-      await expect(page.locator('#autoBackupStatus')).toContainText(
-        'Backup saved',
-      );
+      const backupStatus = page.locator('#autoBackupStatus');
+      await expect(backupStatus).toContainText('Backup saved');
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await expect(backupStatus).toContainText('Autosave on');
     }
     await openHoldings(page);
     await page.getByRole('button', { name: view, exact: true }).click();
@@ -251,19 +252,19 @@ for (const [view, list, key] of [
       ),
     ).toEqual(order);
     if (browserName === 'chromium') {
-      await expect
-        .poll(() =>
-          page.evaluate(async (key) => {
-            const handle = await (
-              await navigator.storage.getDirectory()
-            ).getFileHandle('rs3-preview-backup.json');
-            const backup = JSON.parse(await (await handle.getFile()).text());
-            return backup.portfolios.rs3[
-              key === 'rs3-holdings' ? 'holdings' : 'flips'
-            ].map((item) => item.id);
-          }, key),
-        )
-        .toEqual(order);
+      await expect(page.locator('#autoBackupStatus')).toContainText(
+        'Backup saved',
+      );
+      const backupOrder = await page.evaluate(async (key) => {
+        const handle = await (
+          await navigator.storage.getDirectory()
+        ).getFileHandle('rs3-preview-backup.json');
+        const backup = JSON.parse(await (await handle.getFile()).text());
+        return backup.portfolios.rs3[
+          key === 'rs3-holdings' ? 'holdings' : 'flips'
+        ].map((item) => item.id);
+      }, key);
+      expect(backupOrder).toEqual(order);
     }
     await nav(page)
       .getByRole('button', { name: 'Dashboard', exact: true })
