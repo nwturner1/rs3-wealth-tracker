@@ -665,6 +665,35 @@ gameMode.setAttribute(
   game.name + ' portfolio. Switch to ' + nextGame.name,
 );
 gameMode.title = 'Switch to ' + nextGame.name;
+// Focus restored by browser chrome does not imply keyboard navigation intent.
+let gameSwitchKeyboardIntent = false;
+let gameSwitchFocusRestored = false;
+window.addEventListener('blur', () => {
+  gameSwitchKeyboardIntent = false;
+  gameSwitchFocusRestored = true;
+});
+document.addEventListener(
+  'keydown',
+  (event) => {
+    if (event.key === 'Tab') gameSwitchKeyboardIntent = true;
+  },
+  true,
+);
+gameMode.addEventListener('pointerdown', () => {
+  gameSwitchKeyboardIntent = true;
+});
+gameMode.addEventListener('focus', () => {
+  if (gameSwitchFocusRestored && !gameSwitchKeyboardIntent) gameMode.blur();
+});
+gameMode.addEventListener('keydown', (event) => {
+  if (
+    (event.key === 'Enter' || event.key === ' ') &&
+    !gameSwitchKeyboardIntent
+  ) {
+    event.preventDefault();
+    gameMode.blur();
+  }
+});
 document.title = game.tag + ' Wealth Tracker';
 $('wikiSource').href = 'https://' + game.wiki + '/w/RuneScape:Real-time_Prices';
 $('highAlchLink').href =
