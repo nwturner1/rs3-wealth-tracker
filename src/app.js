@@ -676,6 +676,13 @@ gameMode.onclick = () => {
   url.searchParams.set('game', nextGame.id);
   location.assign(url);
 };
+window.addEventListener('focus', () => {
+  if (
+    document.documentElement.dataset.inputMethod === 'pointer' &&
+    document.activeElement === gameMode
+  )
+    gameMode.blur();
+});
 const chartLimitInput = $('chartHoldingLimit');
 chartLimitInput.value = chartHoldingLimit;
 chartLimitInput.onchange = () => {

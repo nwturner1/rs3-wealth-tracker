@@ -1003,6 +1003,30 @@ test('pointer dismissal leaves no button outline while keyboard focus stays visi
   await expect(trigger).toHaveCSS('outline-style', 'solid');
 });
 
+test('pointer-restored focus on the game switch clears when the window returns', async ({
+  page,
+}) => {
+  const focus = await page.evaluate(() => {
+    const gameMode = document.getElementById('gameMode');
+    document.documentElement.dataset.inputMethod = 'pointer';
+    gameMode.focus();
+    window.dispatchEvent(new Event('focus'));
+    const pointerFocusCleared = document.activeElement !== gameMode;
+
+    document.documentElement.dataset.inputMethod = 'keyboard';
+    gameMode.focus();
+    window.dispatchEvent(new Event('focus'));
+    return {
+      pointerFocusCleared,
+      keyboardFocusPreserved: document.activeElement === gameMode,
+    };
+  });
+  expect(focus).toEqual({
+    pointerFocusCleared: true,
+    keyboardFocusPreserved: true,
+  });
+});
+
 test('sales menu reserves space beside the proceeds at narrow and wide widths', async ({
   page,
 }) => {
