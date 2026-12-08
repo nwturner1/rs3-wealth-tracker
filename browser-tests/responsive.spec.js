@@ -480,6 +480,15 @@ test('mobile navigation uses a floating glass pill without changing icon geometr
     await page.emulateMedia({ colorScheme });
     const navigation = nav(page);
     const bounds = await navigation.boundingBox();
+    const safeAreaBottom = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.position = 'fixed';
+      probe.style.bottom = 'env(safe-area-inset-bottom)';
+      document.body.append(probe);
+      const inset = Number.parseFloat(getComputedStyle(probe).bottom);
+      probe.remove();
+      return inset;
+    });
     const styles = await navigation.evaluate((element) => {
       const style = getComputedStyle(element);
       const selected = getComputedStyle(
@@ -533,7 +542,7 @@ test('mobile navigation uses a floating glass pill without changing icon geometr
     expect(styles.position).toBe('fixed');
     expect(bounds.x).toBeGreaterThanOrEqual(16);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(374);
-    expect(844 - bounds.y - bounds.height).toBeGreaterThanOrEqual(12);
+    expect(844 - bounds.y - bounds.height).toBeCloseTo(safeAreaBottom, 0);
     expect(styles.borderRadius).toBe('999px');
     expect(styles.selectedBorderRadius).toBe('999px');
     expect(styles.iconWidth).toBe('20px');
