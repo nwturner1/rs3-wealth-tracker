@@ -32,7 +32,7 @@ Unit tests cover authentication boundaries, durable queues, account binding, con
 
 ## Manual live testing
 
-The user verified stale-ETag rejection (HTTP 412), conflicting offline edits in both device reconnection orders, and desktop/mobile switching. Conflict protection is resolved for those scenarios. The checklist below is for regression testing. See the [recorded results](onedrive-provider-notes.md#live-account-verification).
+The user verified stale-ETag rejection (HTTP 412), conflicting offline edits in both device reconnection orders, and desktop/mobile switching. Conflict protection is resolved for those scenarios. The checklist below includes regression testing of those verified scenarios and additional live checks that have not yet been confirmed. See the [recorded results](onedrive-provider-notes.md#live-account-verification).
 
 Export a separate local backup first. After deployment, use Update app or relaunch and confirm the callback/MSAL bundles return HTTP 200. Do not clear site data or reinstall to update, which can discard local changes.
 
@@ -41,7 +41,7 @@ Export a separate local backup first. After deployment, use Update app or relaun
 3. **Offline:** Edit in airplane mode, reload or close, then reopen online. Pending changes must survive and upload while active without another edit.
 4. **Authentication:** Revoke/expire the session or apply privacy restrictions. Expect at most one automatic reconnect attempt, then a notice. Foreground events must not redirect or discard drafts. Explicit Reconnect must retain pending changes.
 5. **Device switching:** Confirm a new device adopts the cloud backup, and a clean existing device restores changes without uploading old data. Test drafts and edits made during downloads, divergent offline edits, confirmed OneDrive Restore and validated file import/Restore. For linked desktop files, let the sync client finish first. No draft or newer edit may be overwritten.
-6. **Conditional writes:** A stale ETag PUT must return 412 without changing content. Concurrent creates of the same missing name must yield one success and one conflict. If conditions fail, retain the pending local backup and investigate. Never remove conditions or broaden scopes.
+6. **Conditional writes:** Recheck the verified stale-ETag case: the PUT must return 412 without changing content. Simultaneous creation of a missing backup is not yet live-verified; confirm that concurrent creates of the same missing name yield one success and one conflict without replacement. If conditions fail, retain the pending local backup and investigate. Never remove conditions or broaden scopes.
 7. **Recovery:** Simulate network errors, 429 and 503. Check status, delayed retries and eventual success. Disconnect during upload and confirm no later uploads. A different account must not receive the original account's pending backup.
 8. **Both providers:** Enable cloud and file autosave, edit and confirm both backups. Disconnecting only one must leave Clear disabled. Check manual import/export and file-access renewal.
 

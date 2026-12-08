@@ -26,6 +26,10 @@ User-reported manual results recorded December 7, 2026:
 - Two devices edited portfolios offline. Reconnecting Device A, then Device B, correctly detected a conflict.
 - Repeating the offline-edit test with Device B reconnecting first also correctly detected a conflict.
 
-All three passed. Stale writes and conflicting offline changes did not silently overwrite newer backups in these scenarios. Desktop/mobile switching and live phone backup were also verified. OneDrive conflict protection is a resolved production concern. Preserve the conditional-write implementation and use these cases as regression checks after synchronization changes, including localStorage migrations.
+All three passed. Stale writes and conflicting offline changes did not silently overwrite newer backups in these scenarios. Desktop/mobile switching and live phone backup were also verified. Conflict protection is verified for these reported scenarios. Preserve the conditional-write implementation and use these cases as regression checks after synchronization changes, including localStorage migrations.
 
-Automated transport tests cover direct download URLs, the full-metadata fallback and client-side conditional requests. The reported manual tests do not establish simultaneous creation of a missing file or every browser permutation. Those remain useful additional regression cases, not evidence of a known conflict-protection defect. Do not remove conditions or broaden scopes.
+### Additional live checks not yet confirmed
+
+Simultaneous creation of a missing backup file has not been live-verified. Two devices creating the same missing name must produce one success and one conflict without replacing the successful backup. Coverage of every browser permutation is also not established by the reported results. These are additional verification checks, not failures of the scenarios confirmed above.
+
+Automated transport tests cover direct download URLs, the full-metadata fallback and client-side conditional requests; they do not establish service-side behavior for the unverified cases. See the [manual live checklist](onedrive.md#manual-live-testing) for regression steps and additional checks. Do not remove conditions or broaden scopes.
