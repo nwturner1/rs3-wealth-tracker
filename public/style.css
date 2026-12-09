@@ -627,10 +627,15 @@ select optgroup {
   color: var(--text);
 }
 select option:checked,
-select option:hover,
 select option:focus {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  select option:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 @media (prefers-color-scheme: dark) {
   select {
@@ -1204,8 +1209,10 @@ html.dialog-open {
   color: var(--text);
   text-decoration: none;
 }
-.item-label a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .item-label a:hover {
+    text-decoration: underline;
+  }
 }
 .item-row {
   display: grid;
@@ -1392,9 +1399,13 @@ html.dialog-open {
   color: var(--text);
   font-size: 13px;
 }
-.overflow-options button:hover,
 .overflow-options button:focus-visible {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .overflow-options button:hover {
+    background: var(--hover);
+  }
 }
 .overflow-options button.danger {
   color: var(--danger);
@@ -1484,9 +1495,11 @@ html.dialog-open {
   color: inherit;
   text-decoration: none;
 }
-.price-footer a:hover,
-.trading-heading a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .price-footer a:hover,
+  .trading-heading a:hover {
+    text-decoration: underline;
+  }
 }
 .trading-heading a {
   color: var(--muted);

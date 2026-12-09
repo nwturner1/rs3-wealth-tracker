@@ -1144,6 +1144,38 @@ test('tapping an activity toggle does not leave a sticky touch highlight', async
   await expect(toggle).toHaveCSS('color', baseline.color);
 });
 
+test('CSS hover styles are restricted to hover-capable devices', async ({
+  page,
+}) => {
+  const violations = await page.evaluate(() => {
+    const invalidSelectors = [];
+    const inspectRules = (rules, hoverCapable = false) => {
+      for (const rule of rules) {
+        if (rule instanceof CSSMediaRule) {
+          const allowsHover =
+            hoverCapable ||
+            /\(\s*hover\s*:\s*hover\s*\)/i.test(rule.conditionText);
+          inspectRules(rule.cssRules, allowsHover);
+        } else if (
+          rule instanceof CSSStyleRule &&
+          rule.selectorText.includes(':hover') &&
+          !hoverCapable
+        ) {
+          invalidSelectors.push(rule.selectorText);
+        } else if (rule.cssRules) {
+          inspectRules(rule.cssRules, hoverCapable);
+        }
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      if (!sheet.href || new URL(sheet.href).origin === location.origin)
+        inspectRules(sheet.cssRules);
+    }
+    return invalidSelectors;
+  });
+  expect(violations).toEqual([]);
+});
+
 test('pointer dismissal leaves no button outline while keyboard focus stays visible', async ({
   page,
 }) => {
