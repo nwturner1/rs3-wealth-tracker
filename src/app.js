@@ -15,7 +15,7 @@ import { createDashboardView } from './ui/views/dashboard.js';
 import { backupPortfolios } from './backup/format.js';
 import { createPortfolioActions } from './application/portfolio-actions.js';
 import { createPortfolioHandlers } from './ui/portfolio-handlers.js';
-import { prepareAppUpdate } from './application/app-updates.js';
+import { createAppUpdatePreparer } from './application/app-updates.js';
 import {
   acquirePortfolioWriter,
   createPortfolioStore,
@@ -93,6 +93,7 @@ let busy = false,
   market = load(gameKey('market'), null);
 let failedRefreshAt = null;
 let appUpdateCheck = null;
+const prepareAppUpdate = createAppUpdatePreparer();
 const savedChartHoldingLimit = load('rs3-chart-holding-limit', null);
 let chartHoldingLimit =
   Number.isSafeInteger(savedChartHoldingLimit) && savedChartHoldingLimit >= 0
@@ -696,8 +697,17 @@ function checkForAppUpdate() {
         if (
           latest.pathname === current.pathname &&
           latest.searchParams.get('v') !== current.searchParams.get('v')
-        )
+        ) {
           $('appUpdateNotice').hidden = false;
+          const registration =
+            await navigator.serviceWorker?.getRegistration?.();
+          if (registration)
+            prepareAppUpdate(registration).catch(() =>
+              status(
+                'Could not prepare the app update · tap Update app to retry',
+              ),
+            );
+        }
       }
     } catch {
     } finally {

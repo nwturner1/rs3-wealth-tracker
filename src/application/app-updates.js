@@ -14,3 +14,16 @@ export async function prepareAppUpdate(registration) {
     changed();
   });
 }
+
+export function createAppUpdatePreparer() {
+  let preparation = null;
+  return (registration) => {
+    if (preparation) return preparation;
+    const pending = prepareAppUpdate(registration);
+    preparation = pending;
+    pending.catch(() => {
+      if (preparation === pending) preparation = null;
+    });
+    return pending;
+  };
+}

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareAppUpdate } from '../src/application/app-updates.js';
+import {
+  createAppUpdatePreparer,
+  prepareAppUpdate,
+} from '../src/application/app-updates.js';
 
 class Worker extends EventTarget {
   constructor(state) {
@@ -72,4 +75,43 @@ test('Update app can reload when the worker is already activated or no new worke
   });
   await prepareAppUpdate({ async update() {} });
   await prepareAppUpdate(undefined);
+});
+
+test('Update app reuses preparation started before the button is clicked', async () => {
+  const prepare = createAppUpdatePreparer();
+  const worker = new Worker('installing');
+  let updates = 0;
+  const registration = {
+    installing: worker,
+    async update() {
+      updates++;
+    },
+  };
+  const background = prepare(registration);
+  await Promise.resolve();
+  const button = prepare(registration);
+  assert.equal(button, background);
+  assert.equal(updates, 1);
+  worker.transition('activated');
+  await button;
+});
+
+test('Update app preparation can be retried after a failed preload', async () => {
+  const prepare = createAppUpdatePreparer();
+  let updates = 0;
+  await assert.rejects(
+    prepare({
+      async update() {
+        updates++;
+        throw Error('Network unavailable');
+      },
+    }),
+    /Network unavailable/,
+  );
+  await prepare({
+    async update() {
+      updates++;
+    },
+  });
+  assert.equal(updates, 2);
 });
