@@ -3,6 +3,7 @@ import {
   saleValues,
   salesSummary,
 } from '../../domain/portfolio.js';
+import { setDisclosureCaret } from '../components/item-rows.js';
 
 export function createHistoryView({
   $,
@@ -113,13 +114,16 @@ export function createHistoryView({
       (a, b) => Date.parse(b.date) - Date.parse(a.date),
     )) {
       const row = document.createElement('li'),
-        disclosure = document.createElement('details'),
-        heading = document.createElement('summary'),
+        disclosure = document.createElement('section'),
         identity = document.createElement('span'),
         time = document.createElement('time'),
         note = document.createElement('span');
       row.className = 'sales-row';
       disclosure.className = 'sale-details';
+      disclosure.id = 'sale-details-' + rows.childElementCount;
+      disclosure.hidden = true;
+      disclosure.setAttribute('role', 'region');
+      disclosure.setAttribute('aria-label', 'Sale details for ' + sale.name);
       time.dateTime = sale.date;
       time.textContent = new Date(sale.date).toLocaleDateString(undefined, {
         month: 'short',
@@ -167,18 +171,28 @@ export function createHistoryView({
       proceeds.className = 'position-value';
       identity.append(sale.quantity.toLocaleString() + ' sold · ', time);
       result.append(proceeds, outcome);
-      const saleItem = itemRow(sale, identity, result),
-        priceGuide = saleItem.querySelector('.item-label a');
-      if (priceGuide) {
-        const name = document.createElement('span');
-        name.textContent = priceGuide.textContent;
-        priceGuide.replaceWith(name);
-        priceGuide.className = 'sale-price-guide';
-        priceGuide.textContent = 'View price guide';
-      }
-      heading.append(saleItem);
-      disclosure.append(heading, note);
-      if (priceGuide) disclosure.append(priceGuide);
+      const detailsToggle = document.createElement('button'),
+        controls = document.createElement('span');
+      detailsToggle.type = 'button';
+      detailsToggle.className = 'sale-details-toggle item-activity-toggle';
+      detailsToggle.setAttribute('aria-controls', disclosure.id);
+      const setDetailsOpen = (open) => {
+        disclosure.hidden = !open;
+        setDisclosureCaret(detailsToggle, open, document);
+        detailsToggle.setAttribute(
+          'aria-label',
+          (open ? 'Hide' : 'Show') + ' sale details for ' + sale.name,
+        );
+      };
+      setDetailsOpen(false);
+      detailsToggle.onclick = (event) => {
+        event.stopPropagation();
+        setDetailsOpen(disclosure.hidden);
+      };
+      controls.className = 'sales-controls';
+      controls.append(detailsToggle);
+      const saleItem = itemRow(sale, identity, result, controls);
+      disclosure.append(note);
       const proceedsDetails = Object.hasOwn(sale, 'tax')
         ? [
             ['Gross proceeds', money(sale.price * sale.quantity)],
@@ -194,20 +208,24 @@ export function createHistoryView({
       ]);
       const actions = overflowMenu(sale.name, [
         {
-          label: () => (disclosure.open ? 'Hide details' : 'View details'),
-          run: () => {
-            disclosure.open = !disclosure.open;
-            heading.focus();
-          },
-        },
-        {
           label: 'Delete sale',
           ariaLabel: 'Delete sale of ' + sale.name + ' on ' + time.textContent,
           danger: true,
           run: deleteSale,
         },
       ]);
-      row.append(disclosure, actions);
+      controls.append(actions);
+      row.append(saleItem, disclosure);
+      row.addEventListener('click', (event) => {
+        if (
+          event.defaultPrevented ||
+          event.target.closest(
+            'a,button,summary,input,select,textarea,.item-actions,[contenteditable="true"]',
+          )
+        )
+          return;
+        setDetailsOpen(disclosure.hidden);
+      });
       rows.append(row);
     }
   }

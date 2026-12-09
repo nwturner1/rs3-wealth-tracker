@@ -224,7 +224,8 @@ test('partial sales credit Coins, expand in History, and undo correctly', async 
   const sale = page.locator('#salesRows .sale-details');
   await expect(sale).toHaveCount(1);
   await expect(sale.getByRole('button', { name: /Delete sale/ })).toBeHidden();
-  await sale.locator('summary').click();
+  await page.locator('#salesRows .sale-details-toggle').click();
+  await expect(sale).toBeVisible();
   await expect(sale).toContainText('47.5%');
   await openHoldings(page);
   await page
@@ -232,6 +233,29 @@ test('partial sales credit Coins, expand in History, and undo correctly', async 
     .click();
   expect((await stored(page))[0].quantity).toBe(3);
   expect((await stored(page)).find((item) => item.id === 995).quantity).toBe(0);
+});
+
+test('history footer adds no extra gap after the last sale row', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await itemAction(page, 'Test hat', 'Record sale of Test hat');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Quantity sold').fill('1');
+  await dialog.getByLabel('Sale price per item (GP)').fill('120');
+  await dialog
+    .getByRole('button', { name: 'Record sale', exact: true })
+    .click();
+  await nav(page).getByRole('button', { name: 'History', exact: true }).click();
+  const rows = page.locator('#salesRows'),
+    footer = page.locator('#priceFooter');
+  await expect(rows.locator('.sales-row')).toHaveCount(1);
+  const gap = await footer.evaluate(
+    (element) =>
+      element.getBoundingClientRect().top -
+      document.querySelector('#salesRows').getBoundingClientRect().bottom,
+  );
+  expect(gap).toBeLessThanOrEqual(1);
 });
 
 test('dialogs contain keyboard focus, preserve drafts during a quote refresh, and restore focus', async ({

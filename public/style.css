@@ -800,34 +800,30 @@ summary {
   font-size: 20px;
 }
 .sales-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   position: relative;
-  padding: 0;
+  padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
 .sales-row:last-child {
   border: 0;
 }
-.sale-details > summary {
-  display: block;
-  padding: 12px 0;
-  list-style: none;
+.sales-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
-.sale-details > summary::-webkit-details-marker {
-  display: none;
+.sale-details {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 8px 0 12px 38px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
 .sale-details > .muted {
   display: block;
   padding-top: 8px;
-}
-.sale-price-guide {
-  display: block;
-  padding-top: 8px;
-  font-size: 13px;
-}
-.sales-row > .item-actions {
-  position: absolute;
-  top: 12px;
-  right: 0;
 }
 .sales-result {
   display: grid;
@@ -839,9 +835,6 @@ summary {
 .sales-result small {
   color: var(--muted);
   font-size: 11px;
-}
-.sales-help {
-  margin-bottom: 0;
 }
 [data-result='gain'] {
   color: var(--accent);
@@ -1231,19 +1224,31 @@ html.dialog-open {
   display: grid;
   place-items: center;
   flex: none;
-  width: 32px;
-  min-height: 32px;
+  width: 44px;
+  min-height: 44px;
   padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 16px;
+  cursor: pointer;
 }
 .item-activity-toggle:hover,
 .item-activity-toggle:focus-visible {
   background: var(--hover);
   color: var(--text);
+}
+.item-activity-caret {
+  display: block;
+  width: 12px;
+  height: 12px;
+}
+.item-activity-caret path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .item-market-activity {
   min-width: 0;
@@ -1464,6 +1469,9 @@ html.dialog-open {
 #trading:not([hidden]) ~ .price-footer {
   margin-top: 0;
 }
+#history:not([hidden]) ~ .price-footer {
+  margin-top: 0;
+}
 .price-footer p {
   margin: 0;
 }
@@ -1527,23 +1535,6 @@ html.dialog-open {
 /* Pointer dismissal retains the focus target without a lingering keyboard ring. */
 html[data-input-method='pointer'] :is(button, summary, select):focus-visible {
   outline: none;
-}
-.sale-details > summary {
-  padding-right: 52px;
-}
-.position-row-controls .item-activity-toggle {
-  position: absolute;
-  width: 1px;
-  min-height: 1px;
-  padding: 0;
-}
-.position-row-controls .item-activity-toggle:focus-visible {
-  position: static;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  overflow: visible;
-  clip: auto;
 }
 .position-row[data-holding-index]:not(.activity-expanded) > .quote-details {
   display: none;

@@ -427,22 +427,36 @@ test('trading cards expand independently and retain expansion through edits', as
     .locator('#flipEditor .flip-row')
     .filter({ hasText: 'Santa hat' });
   const flipToggle = flip.locator('.item-activity-toggle');
+  await expect(flipToggle).toBeVisible();
+  await expect(flipToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(flipToggle.locator('path')).toHaveAttribute(
+    'd',
+    'M2 4 6 8 10 4',
+  );
   await flip.locator('.position-summary').click();
   await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(flipToggle.locator('path')).toHaveAttribute(
+    'd',
+    'M2 8 6 4 10 8',
+  );
   const otherFlip = page
     .locator('#flipEditor .flip-row')
     .filter({ hasText: 'Test hat' });
+  const otherFlipToggle = otherFlip.locator('.item-activity-toggle');
+  await expect(otherFlipToggle).toHaveAttribute('aria-expanded', 'false');
   await otherFlip.locator('.position-summary').click();
   await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(otherFlip.locator('.item-activity-toggle')).toHaveAttribute(
-    'aria-expanded',
-    'true',
+  await expect(otherFlipToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(otherFlipToggle.locator('path')).toHaveAttribute(
+    'd',
+    'M2 8 6 4 10 8',
   );
   await otherFlip.locator('.position-summary').click();
   await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(otherFlip.locator('.item-activity-toggle')).toHaveAttribute(
-    'aria-expanded',
-    'false',
+  await expect(otherFlipToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(otherFlipToggle.locator('path')).toHaveAttribute(
+    'd',
+    'M2 4 6 8 10 4',
   );
   await otherFlip.locator('.position-summary').click();
 
@@ -457,9 +471,15 @@ test('trading cards expand independently and retain expansion through edits', as
     .locator('#holdingsList .holding')
     .filter({ hasText: 'Santa hat' });
   const holdingToggle = holding.locator('.item-activity-toggle');
+  await expect(holdingToggle).toBeVisible();
+  await expect(holdingToggle).toHaveAttribute('aria-expanded', 'false');
   await holdingToggle.focus();
   await page.keyboard.press('Enter');
   await expect(holdingToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(holdingToggle.locator('path')).toHaveAttribute(
+    'd',
+    'M2 8 6 4 10 8',
+  );
   await expect(flipToggle).toHaveAttribute('aria-expanded', 'true');
   const otherHolding = page
     .locator('#holdingsList .holding')
@@ -968,6 +988,12 @@ test('History presents current wealth, a useful first-snapshot state and a 2 by 
 }) => {
   const wealth = await page.locator('#totalWealth').textContent();
   await nav(page).getByRole('button', { name: 'History', exact: true }).click();
+  await expect(
+    page.getByText(
+      'Totals use net proceeds when tax is recorded. Older sales are unchanged.',
+      { exact: true },
+    ),
+  ).toHaveCount(0);
   await expect(page.locator('#historyTotal')).toHaveText(wealth);
   await expect(page.locator('#historyChart')).toBeHidden();
   await expect(page.locator('#historyEmpty')).toContainText(
@@ -1035,19 +1061,60 @@ for (const width of [320, 390, 768, 1280]) {
   });
 }
 
-test('holding quotes appear only on expansion and expansion controls have no arrows', async ({
+test('holding quote carets stay centered in both directions', async ({
   page,
 }) => {
   await openHoldings(page);
   const holding = page
     .locator('#holdingsList .holding')
     .filter({ hasText: 'Test hat' });
+  const toggle = holding.locator('.item-activity-toggle');
+  const caret = toggle.locator('svg'),
+    path = caret.locator('path');
+  const caretCenterOffset = () =>
+    caret.evaluate((icon) => {
+      const iconBounds = icon.getBoundingClientRect(),
+        buttonBounds = icon.parentElement.getBoundingClientRect();
+      return Math.abs(
+        iconBounds.top +
+          iconBounds.height / 2 -
+          (buttonBounds.top + buttonBounds.height / 2),
+      );
+    });
   await expect(holding.locator('.quote-details')).toBeHidden();
-  await expect(holding.locator('.item-activity-toggle')).toHaveText('');
-  await holding.locator('.position-summary').click();
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(path).toHaveAttribute('d', 'M2 4 6 8 10 4');
+  await expect.poll(caretCenterOffset).toBeLessThanOrEqual(0.5);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(path).toHaveAttribute('d', 'M2 8 6 4 10 8');
   await expect(holding.locator('.quote-details')).toBeVisible();
-  await holding.locator('.position-summary').click();
+  await expect.poll(caretCenterOffset).toBeLessThanOrEqual(0.5);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(path).toHaveAttribute('d', 'M2 4 6 8 10 4');
   await expect(holding.locator('.quote-details')).toBeHidden();
+});
+
+test('expanded holding caret does not retain a highlight', async ({ page }) => {
+  await openHoldings(page);
+  const holding = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Test hat' });
+  const toggle = holding.locator('.item-activity-toggle');
+  const collapsedBackground = await toggle.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await toggle.blur();
+  await page.locator('h1').hover();
+  await expect
+    .poll(() =>
+      toggle.evaluate((element) => getComputedStyle(element).backgroundColor),
+    )
+    .toBe(collapsedBackground);
 });
 
 test('pointer dismissal leaves no button outline while keyboard focus stays visible', async ({
@@ -1320,45 +1387,48 @@ for (const scenario of [
   });
 }
 
-test('sales card details menu follows expansion state and toggles both ways', async ({
-  page,
-}) => {
+test('sales item action menus omit the details option', async ({ page }) => {
   await nav(page).getByRole('button', { name: 'History', exact: true }).click();
   const row = page.locator('#salesRows .sales-row').first();
-  const details = row.locator('.sale-details');
   const menu = row.getByRole('button', { name: /Actions for/ });
-  await details.locator('summary').click();
-  await menu.click();
-  await expect(
-    row.getByRole('button', { name: 'Hide details', exact: true }),
-  ).toBeVisible();
-  await row.getByRole('button', { name: 'Hide details', exact: true }).click();
-  await expect(details).toHaveJSProperty('open', false);
-  await menu.click();
-  await row.getByRole('button', { name: 'View details', exact: true }).click();
-  await expect(details).toHaveJSProperty('open', true);
-  await details.locator('summary').click();
   await menu.click();
   await expect(
     row.getByRole('button', { name: 'View details', exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  await expect(
+    row.getByRole('button', { name: 'Hide details', exact: true }),
+  ).toHaveCount(0);
+  await expect(row.getByRole('button', { name: /Delete sale/ })).toBeVisible();
 });
 
-test('sales disclosures keep the price guide link outside the summary', async ({
+test('sales item names link independently of the details disclosure', async ({
   page,
 }) => {
   await nav(page).getByRole('button', { name: 'History', exact: true }).click();
   const row = page.locator('#salesRows .sales-row').first(),
     disclosure = row.locator('.sale-details'),
-    heading = disclosure.locator(':scope > summary');
-  await expect(
-    heading.locator('a,button,input,select,textarea,[tabindex]'),
-  ).toHaveCount(0);
-  await expect(
-    row.getByRole('link', { name: 'View price guide' }),
-  ).toBeHidden();
-  await heading.click();
-  await expect(
-    row.getByRole('link', { name: 'View price guide' }),
-  ).toHaveAttribute('href', 'https://prices.runescape.wiki/rs/item/1044');
+    toggle = row.locator('.sale-details-toggle'),
+    itemLink = row.locator('.item-label a'),
+    caret = toggle.locator('svg path');
+  await expect(itemLink).toBeVisible();
+  await expect(itemLink).toHaveAttribute(
+    'href',
+    'https://prices.runescape.wiki/rs/item/1044',
+  );
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(caret).toHaveAttribute('d', 'M2 4 6 8 10 4');
+  await expect(disclosure).toBeHidden();
+  await expect(disclosure.locator('a')).toHaveCount(0);
+  await row.locator('.sales-result').click();
+  await expect(disclosure).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(caret).toHaveAttribute('d', 'M2 8 6 4 10 8');
+  await row.locator('.sales-result').click();
+  await expect(disclosure).toBeHidden();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(caret).toHaveAttribute('d', 'M2 8 6 4 10 8');
+  await expect(disclosure).toBeVisible();
+  await expect(itemLink).toBeVisible();
 });

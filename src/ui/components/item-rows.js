@@ -18,6 +18,19 @@ export function closeMenuBeforeAction(
   schedule(run);
 }
 
+export function setDisclosureCaret(button, open, document) {
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('class', 'item-activity-caret');
+  icon.setAttribute('viewBox', '0 0 12 12');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.setAttribute('focusable', 'false');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', open ? 'M2 8 6 4 10 8' : 'M2 4 6 8 10 4');
+  icon.append(path);
+  button.replaceChildren(icon);
+  button.setAttribute('aria-expanded', String(open));
+}
+
 export function createItemRows({
   game,
   gp,
@@ -247,11 +260,11 @@ export function createItemRows({
     const activityToggle = expandable ? document.createElement('button') : null;
     if (activityToggle) {
       activityToggle.type = 'button';
-      activityToggle.className = 'item-activity-toggle sr-only';
+      activityToggle.className = 'item-activity-toggle';
     }
     if (activityToggle) activityToggle.setAttribute('aria-controls', panel.id);
     const updateActivity = (open) => {
-      activityToggle.setAttribute('aria-expanded', String(open));
+      setDisclosureCaret(activityToggle, open, document);
       activityToggle.setAttribute(
         'aria-label',
         (open ? 'Hide' : 'Show') + ' recent trades for ' + item.name,

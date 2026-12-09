@@ -664,6 +664,7 @@ function setupSalesView(sales = [], items = []) {
   for (const id of ['salesRows', 'salesSummary', 'salesEmpty'])
     elements[id] = new Element('div');
   c.document.createElement = (tag) => new Element(tag);
+  c.document.createElementNS = (_, tag) => new Element(tag);
   c.itemLabel = (item) => {
     const el = new Element('span');
     el.textContent = item.name;
