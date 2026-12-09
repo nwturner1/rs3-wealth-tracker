@@ -4,7 +4,7 @@
 
 The selected game uses bulk `/latest` requests, not per-item calls. Automatic startup/timer checks reuse a market cache younger than five minutes. Missing or older caches fetch again, and explicit refresh always fetches. Concurrent refreshes are deduplicated. Market Activity displays latest valid buy/sell reports, including prices below 1,000 GP, without a transaction-history endpoint. See [valuation rules](valuation-and-tax.md) for pricing and stale indicators.
 
-Search uses `/mapping` with a 24-hour catalog cache and shared in-flight request. Requests time out after 15 seconds. Failed price requests retain saved values without immediate retries. Failed catalog requests can use an older cache.
+Search uses `/mapping` with a one-hour catalog cache and shared in-flight request. Requests time out after 15 seconds. Failed price requests retain saved values without immediate retries. Failed catalog requests can use an older cache.
 
 ## Identification and policy review
 

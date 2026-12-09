@@ -1,3 +1,5 @@
+const ITEM_CATALOG_CACHE_MS = 60 * 60 * 1000;
+
 export function createMarketData({ game, load, save, gameKey }) {
   let catalog = load(gameKey('item-catalog'), null),
     catalogRequest = null;
@@ -18,7 +20,10 @@ export function createMarketData({ game, load, save, gameKey }) {
     return r.json();
   }
   async function itemCatalog() {
-    if (catalog?.items?.length && Date.now() - catalog.at < 86400000)
+    if (
+      catalog?.items?.length &&
+      Date.now() - catalog.at < ITEM_CATALOG_CACHE_MS
+    )
       return catalog.items;
     if (!catalogRequest)
       catalogRequest = (async () => {

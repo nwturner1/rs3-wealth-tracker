@@ -607,6 +607,9 @@ showHoldingGroup(sessionStorage.getItem('rs3-holdings-filter') ?? 'all');
 $('holdingFilter').onchange = () => showHoldingGroup($('holdingFilter').value);
 const isTradingPage = (page) =>
   ['flipping', 'longterm', 'trades'].includes(page);
+const pageScrollKey = (page) => (isTradingPage(page) ? 'trading' : page);
+const pageScrollPositions = new Map();
+let currentPage = 'dashboard';
 function showPage(page) {
   const trading = isTradingPage(page);
   if (trading) sessionStorage.setItem('rs3-trading-page', page);
@@ -626,9 +629,15 @@ function showPage(page) {
   }
   pages.forEach((section) => (section.hidden = section.id !== page));
 }
+function navigateToPage(page) {
+  pageScrollPositions.set(pageScrollKey(currentPage), window.scrollY);
+  showPage(page);
+  currentPage = page;
+  sessionStorage.setItem('rs3-current-page', page);
+  window.scrollTo(0, pageScrollPositions.get(pageScrollKey(page)) ?? 0);
+}
 $('restoreExample').onclick = () => {
-  showPage('settings');
-  sessionStorage.setItem('rs3-current-page', 'settings');
+  navigateToPage('settings');
   $('backupHeading').focus({ preventScroll: true });
   $('backupHeading').scrollIntoView({ block: 'start' });
 };
@@ -646,12 +655,12 @@ sessionStorage.removeItem('rs3-trade-group');
 const initialPage = pages.some((section) => section.id === savedPage)
   ? savedPage
   : 'dashboard';
+currentPage = initialPage;
 showPage(initialPage);
 sessionStorage.setItem('rs3-current-page', initialPage);
 tabs.forEach(
   (tab) =>
     (tab.onclick = () => {
-      const scrollPosition = window.scrollY;
       const savedTradingPage = sessionStorage.getItem('rs3-trading-page');
       const page =
         tab.dataset.page === 'trading'
@@ -659,9 +668,7 @@ tabs.forEach(
             ? savedTradingPage
             : 'trades'
           : tab.dataset.page;
-      showPage(page);
-      sessionStorage.setItem('rs3-current-page', page);
-      window.scrollTo(0, scrollPosition);
+      navigateToPage(page);
     }),
 );
 installPullRefresh({

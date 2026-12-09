@@ -1545,7 +1545,7 @@ html[data-input-method='pointer'] :is(button, summary, select):focus-visible {
   overflow: visible;
   clip: auto;
 }
-#holdingsList .position-row:not(.activity-expanded) > .quote-details {
+.position-row[data-holding-index]:not(.activity-expanded) > .quote-details {
   display: none;
 }
 

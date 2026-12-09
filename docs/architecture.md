@@ -25,7 +25,7 @@ docs/                        Developer and integration guides
 
 Domain code has no browser dependencies. Actions build detached proposals and commit through the [persistence boundary](persistence.md), updating undo state only after success. UI handlers then queue backups and redraw.
 
-Views receive state readers and explicit callbacks, not mutable application state. Dashboard owns chart interaction, History owns date filters, and shared components handle rows, dialogs and gestures. `public/style.css` owns responsive styling. Dialogs distinguish pointer and keyboard focus. Live-priced cards share one expanded activity selection, excluding Coins and RS3 Spirit shards.
+Views receive state readers and explicit callbacks, not mutable application state. Dashboard owns chart interaction, History owns date filters, and shared components handle rows, dialogs and gestures. Drag ghosts retain the source card's expanded or collapsed quote appearance after moving outside the list. `public/style.css` owns responsive styling. Dialogs distinguish pointer and keyboard focus. Live-priced cards share one expanded activity selection, excluding Coins and RS3 Spirit shards.
 
 `src/backup/format.js` parses and compares backups for both providers. File access and OneDrive authentication/transport remain separate from the cloud queue, which owns pending data, retries and conflicts. The settings view connects them to controls. See [OneDrive](onedrive.md) for account, permission and conditional-write contracts.
 
@@ -41,6 +41,8 @@ Views receive state readers and explicit callbacks, not mutable application stat
 | `rs3-holdings-group`  | Last specific holding destination               |
 
 Preferences survive reloads, are shared between games within the session and are excluded from backups. Startup migrates legacy Holdings and trade-group selections.
+
+Scroll offsets are kept in memory per top-level page: Dashboard, Trading, History and Settings. Market Activity, Active Flips and Long-term Holdings share the Trading offset; positions reset on reload.
 
 ## Build and tests
 

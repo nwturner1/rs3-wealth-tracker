@@ -29,6 +29,27 @@ async function pull(target) {
   await touch(target, 'touchstart', x, y);
   await touch(target, 'touchmove', x, y + 110);
 }
+async function dragRow(page, row, isMobile) {
+  const box = await row.boundingBox(),
+    x = box.x + 16,
+    y = box.y + 12;
+  if (isMobile) {
+    await touch(row, 'touchstart', x, y);
+    await expect(row).toHaveClass(/reorder-pressed/);
+    await touch(row, 'touchmove', x + 12, y + 8);
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 12, y + 8, { steps: 2 });
+  }
+  const ghost = page.locator('.reorder-ghost');
+  await expect(ghost).toBeVisible();
+  return { ghost, x, y };
+}
+async function endDrag(page, row, isMobile, x, y) {
+  if (isMobile) await touch(row, 'touchcancel', x + 12, y + 8);
+  else await page.mouse.up();
+}
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript((items) => {
@@ -58,25 +79,74 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test('switching navigation tabs keeps the current scroll position', async ({
+test('navigation restores a separate scroll position for each top-level page', async ({
   page,
-  isMobile,
 }) => {
-  test.skip(
-    !isMobile,
-    'The navigation stays fixed while scrolling on touch layouts.',
-  );
   await page.evaluate(() => {
+    document.documentElement.style.scrollBehavior = 'auto';
     const spacer = document.createElement('div');
-    spacer.style.height = '2000px';
+    spacer.style.height = '2400px';
     document.body.append(spacer);
     scrollTo(0, 500);
   });
-  const before = await page.evaluate(() => scrollY);
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const clickPage = (name) =>
+    nav(page)
+      .getByRole('button', { name, exact: true })
+      .evaluate((button) => button.click());
 
-  await nav(page).getByRole('button', { name: 'Trading', exact: true }).click();
+  await clickPage('Trading');
+  await expect.poll(scrollY).toBe(0);
 
-  expect(await page.evaluate(() => scrollY)).toBe(before);
+  await page.evaluate(() => window.scrollTo(0, 800));
+  await page
+    .getByRole('button', { name: 'Active Flips', exact: true })
+    .evaluate((button) => button.click());
+  await expect.poll(scrollY).toBe(800);
+
+  await clickPage('History');
+  await expect.poll(scrollY).toBe(0);
+  await page.evaluate(() => window.scrollTo(0, 300));
+
+  await clickPage('Settings');
+  await expect.poll(scrollY).toBe(0);
+  await page.evaluate(() => window.scrollTo(0, 200));
+
+  await clickPage('Trading');
+  await expect.poll(scrollY).toBe(800);
+  await clickPage('Dashboard');
+  await expect.poll(scrollY).toBe(500);
+  await clickPage('History');
+  await expect.poll(scrollY).toBe(300);
+  await clickPage('Settings');
+  await expect.poll(scrollY).toBe(200);
+});
+
+test('dragged long-term holding cards retain their collapsed quote appearance', async ({
+  page,
+  isMobile,
+}) => {
+  await openHoldings(page);
+  const row = page.locator('#holdingsList .holding').first();
+  await expect(row.locator('.quote-details')).toBeHidden();
+
+  const { ghost, x, y } = await dragRow(page, row, isMobile);
+  await expect(ghost.locator('.quote-details')).toBeHidden();
+  await endDrag(page, row, isMobile, x, y);
+});
+
+test('dragged active flips retain their visible quote appearance', async ({
+  page,
+  isMobile,
+}) => {
+  await openHoldings(page);
+  await page.getByRole('button', { name: 'Active Flips', exact: true }).click();
+  const row = page.locator('#flipEditor .holding').first();
+  await expect(row.locator('.quote-details')).toBeVisible();
+
+  const { ghost, x, y } = await dragRow(page, row, isMobile);
+  await expect(ghost.locator('.quote-details')).toBeVisible();
+  await endDrag(page, row, isMobile, x, y);
 });
 
 test('refresh indicator stays below the status-bar surface', async ({
