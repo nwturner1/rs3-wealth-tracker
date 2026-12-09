@@ -1233,10 +1233,15 @@ html.dialog-open {
   color: var(--muted);
   cursor: pointer;
 }
-.item-activity-toggle:hover,
 .item-activity-toggle:focus-visible {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .item-activity-toggle:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .item-activity-caret {
   display: block;

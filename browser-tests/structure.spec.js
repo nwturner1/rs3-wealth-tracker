@@ -1117,6 +1117,33 @@ test('expanded holding caret does not retain a highlight', async ({ page }) => {
     .toBe(collapsedBackground);
 });
 
+test('tapping an activity toggle does not leave a sticky touch highlight', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Touch interaction regression');
+  await openHoldings(page);
+  const holding = page
+    .locator('#holdingsList .holding')
+    .filter({ hasText: 'Test hat' });
+  const toggle = holding.locator('.item-activity-toggle');
+  const baseline = await toggle.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      background: style.backgroundColor,
+      color: style.color,
+    };
+  });
+  await toggle.tap();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(toggle).toHaveCSS('background-color', baseline.background);
+  await expect(toggle).toHaveCSS('color', baseline.color);
+  await toggle.tap();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toHaveCSS('background-color', baseline.background);
+  await expect(toggle).toHaveCSS('color', baseline.color);
+});
+
 test('pointer dismissal leaves no button outline while keyboard focus stays visible', async ({
   page,
 }) => {
