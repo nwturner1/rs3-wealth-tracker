@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.js';
+import { test, expect, openHoldings } from './fixtures.js';
 
 test('item images load in every tab before the tab is opened', async ({
   page,
@@ -93,4 +93,59 @@ test('item images load in every tab before the tab is opened', async ({
     await page.getByRole('button', { name, exact: true }).click();
   await nav.getByRole('button', { name: 'History', exact: true }).click();
   expect(imageRequests).toBe(loadedRequests);
+});
+
+test('item search retries a failed sprite request without a second search', async ({
+  page,
+}) => {
+  const attempts = new Map();
+  await page.addInitScript(() =>
+    window.testStorage.removeItem('rs3-item-catalog'),
+  );
+  await page.route('https://**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/mapping'))
+      return route.fulfill({
+        json: [
+          { id: 2904, name: 'Boots (red)' },
+          { id: 1791, name: 'Bowl (unfired)' },
+        ],
+      });
+    if (url.pathname.endsWith('/latest'))
+      return route.fulfill({ json: { data: {} } });
+    if (url.pathname.endsWith('/obj_sprite.gif')) {
+      const id = url.searchParams.get('id');
+      if (id === '2904' || id === '1791') {
+        const count = attempts.get(id) ?? 0;
+        attempts.set(id, count + 1);
+        if (count === 0) return route.abort();
+      }
+      return route.fulfill({
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6YQAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      });
+    }
+    return route.abort();
+  });
+  await page.goto('/');
+  await page.waitForFunction(
+    () => document.documentElement.dataset.refreshing === 'false',
+  );
+  await openHoldings(page);
+  await page.getByRole('button', { name: 'Add item', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog
+    .getByRole('searchbox', { name: 'Search RuneScape items' })
+    .fill('red');
+  const results = page.locator('#searchResults .search-result');
+  await expect(results).toHaveCount(2);
+  for (const name of ['Boots (red)', 'Bowl (unfired)']) {
+    const result = results.filter({ hasText: name });
+    await expect(result.locator('.item-icon')).toHaveClass(/loaded/);
+    const id = name === 'Boots (red)' ? '2904' : '1791';
+    expect(attempts.get(id)).toBe(2);
+  }
 });

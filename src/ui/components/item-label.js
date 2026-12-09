@@ -22,9 +22,22 @@ export function createItemLabel({ game, document = globalThis.document }) {
     image.loading = 'eager';
     image.decoding = 'async';
     image.referrerPolicy = 'no-referrer';
+    const source = itemImageSource(item.id, game);
+    let retries = 0;
     image.onload = () => icon.classList.add('loaded');
-    image.onerror = () => image.remove();
-    image.src = itemImageSource(item.id, game);
+    image.onerror = () => {
+      if (retries === 0) {
+        retries++;
+        setTimeout(() => {
+          if (image.isConnected) {
+            const retrySource = new URL(source, document.baseURI);
+            retrySource.searchParams.set('retry', String(Date.now()));
+            image.src = retrySource.href;
+          }
+        }, 250);
+      } else image.remove();
+    };
+    image.src = source;
     name.textContent = item.name;
     icon.append(image);
     label.append(icon, name);
