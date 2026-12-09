@@ -824,7 +824,6 @@ summary {
   min-width: 0;
   margin: 8px 0 12px 38px;
   padding-top: 8px;
-  border-top: 1px solid var(--line);
 }
 .sale-details > .muted {
   display: block;

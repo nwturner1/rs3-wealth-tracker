@@ -133,7 +133,7 @@ export function createHistoryView({
       time.title = new Date(sale.date).toLocaleString();
       note.className = 'muted';
       note.textContent =
-        `${sale.quantity.toLocaleString()} \u00d7 ${gp(sale.price)} GP/item \u00b7 ${isInvested(sale) ? 'Invested' : 'Owned'}` +
+        `${gp(sale.price)} GP/item \u00b7 ${isInvested(sale) ? 'Invested' : 'Owned'}` +
         (sale.channel
           ? ' · ' +
             (sale.channel === 'direct' ? 'Direct trade' : 'Grand Exchange')
@@ -199,7 +199,7 @@ export function createHistoryView({
             ['GE tax', money(sale.tax)],
             ['Net proceeds', money(values.proceeds)],
           ]
-        : [['Sale total', money(values.proceeds)]];
+        : [['Net proceeds', money(values.proceeds)]];
       details(disclosure, [
         ...proceedsDetails,
         ['Total cost', money(values.cost)],

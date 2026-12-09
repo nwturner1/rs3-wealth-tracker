@@ -726,7 +726,7 @@ function setupDatedSales() {
   ]);
 }
 
-test('sales history renders newest first, profit and ROI, and unknown cost clearly', () => {
+test('sales history renders newest first, net proceeds, profit and ROI clearly', () => {
   const { context: c, elements } = setupSalesView([
     saleRecord({ name: 'Old hat' }),
     saleRecord({
@@ -736,20 +736,31 @@ test('sales history renders newest first, profit and ROI, and unknown cost clear
       cost: null,
     }),
   ]);
+  const newestSale = elementText(elements.salesRows.children[0]);
   assert.equal(elements.salesRows.children.length, 2);
-  assert.match(elementText(elements.salesRows.children[0]), /New hat/);
-  assert.ok(
-    elementText(elements.salesRows.children[0]).includes(
-      '2 \u00d7 120 GP/item \u00b7 Invested',
-    ),
-  );
-  assert.match(elementText(elements.salesRows.children[0]), /Unknown/);
+  assert.match(newestSale, /New hat/);
+  assert.match(newestSale, /Net proceeds/);
+  assert.doesNotMatch(newestSale, /Sale total/);
+  assert.ok(newestSale.includes('120 GP/item \u00b7 Invested'));
+  assert.ok(!newestSale.includes('2 \u00d7 120 GP/item'));
+  assert.match(newestSale, /Unknown/);
   assert.match(elementText(elements.salesRows.children[1]), /50\.0%/);
   assert.match(elementText(elements.salesSummary), /80 GP/);
   c.sales = [];
   c.renderSales();
   assert.equal(elements.salesRows.children.length, 0);
   assert.equal(elements.salesEmpty.hidden, false);
+});
+
+test('sales history shows gross proceeds and GE tax details when tax is recorded', () => {
+  const { elements } = setupSalesView([saleRecord({ tax: 12 })]);
+  const saleDetails = elementText(elements.salesRows.children[0]);
+  assert.match(saleDetails, /Gross proceeds 240 GP/);
+  assert.match(saleDetails, /GE tax 12 GP/);
+  assert.match(saleDetails, /Net proceeds/);
+  assert.match(saleDetails, /Total cost/);
+  assert.match(saleDetails, /Profit \/ loss/);
+  assert.match(saleDetails, /ROI/);
 });
 
 test('deleting a sale requires confirmation and persists only the selected history change', () => {

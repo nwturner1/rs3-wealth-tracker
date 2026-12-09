@@ -1491,3 +1491,23 @@ test('sales item names link independently of the details disclosure', async ({
   await expect(disclosure).toBeVisible();
   await expect(itemLink).toBeVisible();
 });
+
+test('expanded sales cards do not repeat quantity or show a divider', async ({
+  page,
+}) => {
+  await nav(page).getByRole('button', { name: 'History', exact: true }).click();
+  const row = page.locator('#salesRows .sales-row').first();
+  await row.locator('.sale-details-toggle').click();
+  await expect(row.locator('.position-summary')).toContainText('1 sold');
+  const disclosure = row.locator('.sale-details');
+  const note = disclosure.locator(':scope > .muted');
+  await expect(note).toContainText('120 GP/item');
+  await expect(note).not.toContainText('1 ×');
+  await expect(
+    disclosure.getByText('Net proceeds', { exact: true }),
+  ).toBeVisible();
+  await expect(disclosure.getByText('Sale total', { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(disclosure).toHaveCSS('border-top-style', 'none');
+});
